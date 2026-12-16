@@ -8,34 +8,47 @@ import React, { useCallback, useState } from 'react';
 import { Pressable, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BrandSplash } from './src/components/BrandSplash';
+import { Icon, IconName } from './src/components/Icon';
 import { RestTimer } from './src/components/RestTimer';
 import { Text } from './src/components/Text';
 import { I18nProvider, useI18n } from './src/i18n';
 import type { MessageKey } from './src/i18n/en';
 import { ExercisesScreen } from './src/screens/ExercisesScreen';
 import { HistoryScreen } from './src/screens/HistoryScreen';
+import { HomeScreen } from './src/screens/HomeScreen';
+import { PlanScreen } from './src/screens/PlanScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
 import { WorkoutScreen } from './src/screens/WorkoutScreen';
 import { StoreProvider, useStore } from './src/store';
 import { colors, spacing } from './src/theme';
 
-type Tab = 'workout' | 'history' | 'exercises';
+type Tab = 'workout' | 'plan' | 'history' | 'exercises' | 'settings';
 
-const TABS: { key: Tab; label: MessageKey; icon: string }[] = [
-  { key: 'workout', label: 'tab.train', icon: '⚡' },
-  { key: 'history', label: 'tab.history', icon: '◷' },
-  { key: 'exercises', label: 'tab.library', icon: '☰' },
+const TABS: { key: Tab; label: MessageKey; icon: IconName }[] = [
+  { key: 'plan', label: 'tab.plan', icon: 'plan' },
+  { key: 'history', label: 'tab.history', icon: 'history' },
+  { key: 'workout', label: 'common.start', icon: 'playOutline' },
+  { key: 'exercises', label: 'tab.library', icon: 'library' },
+  { key: 'settings', label: 'settings.title', icon: 'settings' },
 ];
 
 function App() {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
-      <I18nProvider>
-        <StoreProvider>
-          <Root />
-        </StoreProvider>
-      </I18nProvider>
+      <StoreProvider>
+        <LocalizedApp />
+      </StoreProvider>
     </SafeAreaProvider>
+  );
+}
+
+function LocalizedApp() {
+  const { state } = useStore();
+  return (
+    <I18nProvider unit={state.unit}>
+      <Root />
+    </I18nProvider>
   );
 }
 
@@ -49,15 +62,36 @@ function Root() {
   return (
     <View style={styles.root}>
       {loaded ? <AppContent /> : null}
-      {splash ? <BrandSplash ready={loaded} onFinish={hideSplash} /> : null}
+      {splash ? (
+        <BrandSplash
+          ready={loaded}
+          returning={state.returning}
+          onFinish={hideSplash}
+        />
+      ) : null}
     </View>
   );
+}
+
+function TabPanel({
+  active,
+  children,
+}: {
+  active: boolean;
+  children: React.ReactNode;
+}) {
+  const [visited, setVisited] = useState(active);
+  if (active && !visited) setVisited(true);
+  return active || visited ? (
+    <View style={active ? styles.root : styles.hidden}>{children}</View>
+  ) : null;
 }
 
 function AppContent() {
   const { state, dispatch } = useStore();
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('workout');
+  const train = () => setTab('workout');
 
   const stopRest = useCallback(
     () => dispatch({ type: 'stopRest' }),
@@ -65,11 +99,44 @@ function AppContent() {
   );
 
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.root}>
       <View style={styles.root}>
-        {tab === 'workout' && <WorkoutScreen />}
-        {tab === 'history' && <HistoryScreen />}
-        {tab === 'exercises' && <ExercisesScreen />}
+        <TabPanel active={tab === 'workout'}>
+          {state.active ? (
+            <WorkoutScreen key={state.active.id} />
+          ) : (
+            <HomeScreen
+              onOpenPlan={() => setTab('plan')}
+              onOpenLibrary={() => setTab('exercises')}
+            />
+          )}
+        </TabPanel>
+        <TabPanel active={tab === 'plan'}>
+          <PlanScreen onTrain={train} />
+        </TabPanel>
+        <TabPanel active={tab === 'history'}>
+          <HistoryScreen onTrain={train} />
+        </TabPanel>
+        <TabPanel active={tab === 'exercises'}>
+          <ExercisesScreen onTrain={train} />
+        </TabPanel>
+        <TabPanel active={tab === 'settings'}>
+          <SettingsScreen />
+        </TabPanel>
+        {state.active && tab !== 'workout' ? (
+          <Pressable
+            style={styles.resume}
+            accessibilityRole="button"
+            onPress={train}
+          >
+            <Icon name="play" color={colors.accent} size={16} />
+            <Text style={styles.resumeTitle}>{t('workout.resume')}</Text>
+            <Text style={styles.resumeName} numberOfLines={1}>
+              {state.active.name}
+            </Text>
+            <Icon name="next" size={16} color={colors.accent} />
+          </Pressable>
+        ) : null}
         {state.rest ? (
           <RestTimer
             endsAt={state.rest.endsAt}
@@ -79,25 +146,47 @@ function AppContent() {
           />
         ) : null}
       </View>
-      <View style={styles.tabBar}>
+      <View style={styles.tabBar} accessibilityRole="tablist">
+        <View style={styles.tabSurface} pointerEvents="none" />
         {TABS.map(item => {
-          const on = item.key === tab;
-          const live = item.key === 'workout' && state.active;
+          const selected = item.key === tab;
+          const start = item.key === 'workout';
+          const label = t(item.label);
           return (
             <Pressable
               key={item.key}
-              style={styles.tab}
+              accessibilityRole="tab"
+              accessibilityLabel={label}
+              accessibilityState={{ selected }}
+              style={({ pressed }) => [
+                styles.tab,
+                !start && styles.sideTab,
+                !start && selected && styles.selectedTab,
+                pressed && styles.pressed,
+              ]}
               onPress={() => setTab(item.key)}
             >
-              <View style={[styles.tabInner, on && styles.tabInnerOn]}>
-                <Text style={[styles.tabIcon, on && styles.tabOn]}>
-                  {item.icon}
-                </Text>
-                <Text style={[styles.tabLabel, on && styles.tabOn]}>
-                  {t(item.label)}
-                </Text>
-                {live ? <View style={styles.liveDot} /> : null}
-              </View>
+              {start ? (
+                <View style={styles.startButton}>
+                  <Icon name={item.icon} color={colors.onAccent} size={28} />
+                </View>
+              ) : (
+                <Icon
+                  name={item.icon}
+                  color={selected ? colors.accent : colors.muted}
+                  size={24}
+                />
+              )}
+              <Text
+                style={[
+                  styles.tabLabel,
+                  (start || selected) && styles.accentLabel,
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {label}
+              </Text>
             </Pressable>
           );
         })}
@@ -108,35 +197,76 @@ function AppContent() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  hidden: { display: 'none' },
   tabBar: {
     flexDirection: 'row',
+    alignSelf: 'center',
+    width: '92%',
+    maxWidth: 560,
+    marginVertical: spacing(1),
+    paddingHorizontal: 6,
+    paddingBottom: 6,
+  },
+  tabSurface: {
+    ...StyleSheet.absoluteFill,
+    top: 18,
     backgroundColor: colors.card,
-    marginHorizontal: spacing(4),
-    marginBottom: spacing(2),
     borderRadius: 24,
-    padding: spacing(1.5),
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
+    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.3)',
   },
-  tab: { flex: 1 },
-  tabInner: {
-    flexDirection: 'row',
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 3,
+    paddingBottom: 6,
+  },
+  sideTab: {
+    marginTop: 24,
+    paddingTop: 6,
+    paddingHorizontal: 4,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
+  },
+  startButton: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing(1.5),
+    backgroundColor: colors.accent,
+    boxShadow: `0 5px 16px ${colors.accentBorder}`,
+  },
+  pressed: { opacity: 0.75, transform: [{ scale: 0.95 }] },
+  selectedTab: {
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
+  },
+  tabLabel: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  accentLabel: { color: colors.accent, fontWeight: '800' },
+  resume: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: spacing(4),
     paddingVertical: spacing(3),
-    borderRadius: 18,
+    backgroundColor: colors.accentSoft,
+    minHeight: 48,
   },
-  tabInnerOn: { backgroundColor: colors.accent },
-  tabIcon: { color: colors.muted, fontSize: 15 },
-  tabLabel: { color: colors.muted, fontSize: 13, fontWeight: '800' },
-  tabOn: { color: colors.onAccent },
-  liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.danger,
+  resumeTitle: {
+    color: colors.accent,
+    fontSize: 14,
+    fontWeight: '800',
+    flexShrink: 1,
   },
+  resumeName: { flex: 1, color: colors.text, textAlign: 'right' },
 });
 
 export default App;

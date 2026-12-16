@@ -44,6 +44,8 @@ export interface WorkoutSet {
   weight: string; // kept as string so inputs stay editable ("", "62.5")
   reps: string;
   done: boolean;
+  /** Active only. Copy the preceding set until the user enters their own values. */
+  followPrevious?: boolean;
 }
 
 export interface WorkoutExercise {

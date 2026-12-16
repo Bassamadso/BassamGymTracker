@@ -5,7 +5,7 @@ import { colors, spacing } from '../theme';
 import { formatTimer } from '../utils';
 import { Text } from './Text';
 
-/** Floating countdown shown between sets. Vibrates when time is up. */
+/** Dedicated countdown shown between sets. Vibrates when time is up. */
 export function RestTimer({
   endsAt,
   total,
@@ -40,17 +40,31 @@ export function RestTimer({
     <View style={styles.wrap}>
       <View style={[styles.fill, { width: `${progress * 100}%` }]} />
       <View style={styles.row}>
-        <Pressable style={styles.adj} onPress={() => onChange(endsAt - 15000)}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('rest.less')}
+          style={styles.adj}
+          onPress={() => onChange(endsAt - 15000)}
+        >
           <Text style={styles.adjText}>{ltr('−15')}</Text>
         </Pressable>
         <View style={styles.center}>
           <Text style={styles.label}>{t('rest.label')}</Text>
           <Text style={styles.time}>{formatTimer(left + 999)}</Text>
         </View>
-        <Pressable style={styles.adj} onPress={() => onChange(endsAt + 15000)}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('rest.more')}
+          style={styles.adj}
+          onPress={() => onChange(endsAt + 15000)}
+        >
           <Text style={styles.adjText}>{ltr('+15')}</Text>
         </Pressable>
-        <Pressable style={styles.skip} onPress={onDone}>
+        <Pressable
+          accessibilityRole="button"
+          style={styles.skip}
+          onPress={onDone}
+        >
           <Text style={styles.skipText}>{t('rest.skip')}</Text>
         </Pressable>
       </View>
@@ -60,10 +74,8 @@ export function RestTimer({
 
 const styles = StyleSheet.create({
   wrap: {
-    position: 'absolute',
-    left: spacing(4),
-    right: spacing(4),
-    bottom: spacing(3),
+    marginHorizontal: spacing(3.5),
+    marginVertical: spacing(2),
     backgroundColor: colors.cardAlt,
     borderRadius: 22,
     overflow: 'hidden',
@@ -80,7 +92,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: spacing(2.5),
+    padding: spacing(2),
     gap: spacing(2),
   },
   center: { flex: 1, alignItems: 'center' },
@@ -92,21 +104,23 @@ const styles = StyleSheet.create({
   },
   time: {
     color: colors.text,
-    fontSize: 28,
+    fontSize: 23,
     fontWeight: '900',
     fontVariant: ['tabular-nums'],
   },
   adj: {
     backgroundColor: colors.card,
     borderRadius: 12,
-    paddingVertical: spacing(2.5),
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: spacing(3),
   },
   adjText: { color: colors.text, fontWeight: '800' },
   skip: {
     backgroundColor: colors.accent,
     borderRadius: 12,
-    paddingVertical: spacing(2.5),
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: spacing(3.5),
   },
   skipText: { color: colors.onAccent, fontWeight: '900' },

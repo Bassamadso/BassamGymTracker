@@ -1,0 +1,445 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import React from 'react';
+import { Alert } from 'react-native';
+import Renderer, { act } from 'react-test-renderer';
+import App from '../App';
+import { MuscleMap } from '../src/components/MuscleMap';
+import { createI18n } from '../src/i18n/core';
+import { buildPlan, estimatedMinutes, SPLITS } from '../src/plans';
+import { initialState, reducer } from '../src/store';
+import { Workout } from '../src/types';
+import { startOfWeek, weeklyStreak, weeklyTotals } from '../src/utils';
+import { summarizeWorkout } from '../src/workoutSummary';
+
+jest.mock(
+  'react-native-safe-area-context',
+  () => require('react-native-safe-area-context/jest/mock').default,
+);
+
+const { t } = createI18n('en', false);
+const routines = buildPlan(SPLITS[0], initialState.exercises, t);
+const bench = routines[0].exercises[0];
+const shortPlan = [
+  {
+    ...routines[0],
+    exercises: [{ ...bench, sets: 2 }, routines[0].exercises[1]],
+  },
+  routines[1],
+];
+const session = (startedAt: number, weight = '60'): Workout => ({
+  id: String(startedAt),
+  name: 'Push',
+  routineId: shortPlan[0].id,
+  startedAt,
+  finishedAt: startedAt + 60000,
+  exercises: [
+    {
+      id: 'bench' + startedAt,
+      exerciseId: bench.exerciseId,
+      sets: [{ id: 's' + startedAt, weight, reps: '6', done: true }],
+    },
+  ],
+});
+
+test('weekly totals include empty weeks and split sessions at local Monday midnight', () => {
+  const monday = new Date(2026, 0, 5).getTime();
+  const workout = session(monday);
+  workout.exercises[0].sets.push({
+    id: 'skipped',
+    weight: '100',
+    reps: '5',
+    done: false,
+  });
+  const weeks = weeklyTotals(
+    [
+      session(monday + 1, '50'),
+      workout,
+      session(monday - 1),
+      session(new Date(2025, 9, 1).getTime()),
+    ],
+    monday + 60001,
+  );
+  expect(weeks).toHaveLength(8);
+  expect(weeks.slice(0, 6).every(w => w.workouts === 0)).toBe(true);
+  expect(weeks[6]).toMatchObject({ workouts: 1, sets: 1, volume: 360 });
+  expect(weeks[7]).toEqual({
+    start: monday,
+    workouts: 2,
+    sets: 2,
+    volume: 660,
+  });
+});
+
+describe('training flow', () => {
+  let ui: Renderer.ReactTestRenderer;
+  const start = async (history: Workout[] = []) => {
+    await AsyncStorage.setItem(
+      'gymtracker:v1',
+      JSON.stringify({ routines: shortPlan, history }),
+    );
+    await act(async () => {
+      ui = Renderer.create(<App />);
+    });
+  };
+  const page = () =>
+    ui.root
+      .findAll(node => typeof node.type === 'string')
+      .flatMap(node => node.children.filter(child => typeof child === 'string'))
+      .join(' ');
+  const press = async (label: string) => {
+    const node = ui.root.find(
+      n =>
+        typeof n.props.onPress === 'function' &&
+        (n.props.accessibilityLabel === label ||
+          n.findAll(child => child.props.children === label).length > 0),
+    );
+    await act(async () => node.props.onPress());
+  };
+  const input = (key: string) =>
+    ui.root.find(
+      n =>
+        n.props.accessibilityLabel === key &&
+        typeof n.props.onChangeText === 'function',
+    );
+  const enter = async (label: string, value: string) => {
+    await act(async () => input(label).props.onChangeText(value));
+  };
+  beforeEach(() => AsyncStorage.clear());
+
+  test('weigh-ins can be backfilled, corrected and removed without workouts', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(new Date(2026, 0, 7, 12).getTime());
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await start();
+    await press('History');
+    await press('Body weight');
+    await press('Log weight');
+    await enter('Weight (kg)', '0');
+    await press('Save');
+    expect(alert).toHaveBeenCalledWith('Enter a valid weight');
+    await enter('Weight (kg)', '٧١٫٥');
+    await press('Save');
+    await press('Log weight');
+    const { formatDate } = createI18n('en', false);
+    const monday = formatDate(new Date(2026, 0, 5).getTime());
+    await press(`${monday} 2026`);
+    await enter('Weight (kg)', '70');
+    await press('Save');
+    await press('Weekly average');
+    expect(page()).toContain('70.75 kg');
+    expect(page()).toContain('+1.5');
+    await press(monday);
+    await enter('Weight (kg)', '71');
+    await press('Save');
+    expect(page()).toContain('71.25 kg');
+    await press(monday);
+    await press('Delete');
+    await act(async () => alert.mock.calls[1][2]?.[1].onPress?.());
+    expect(page()).not.toContain('71.25 kg');
+    expect(page()).toContain('71.5 kg');
+  });
+
+  test('calendar groups local dates and exercise charts combine repeated movements per workout', async () => {
+    const jan = new Date(2026, 0, 1).getTime();
+    const latest = session(jan);
+    latest.exercises.push({ ...session(jan + 1, '20').exercises[0] });
+    await start([latest, { ...session(jan - 1), name: 'December session' }]);
+    await press('History');
+    await press('Calendar');
+    expect(page()).not.toContain('December session');
+    await press('Previous month');
+    const { formatDate } = createI18n('en', false);
+    await press(`${formatDate(jan - 1)} 2025`);
+    expect(page()).toContain('December session');
+    await press('Exercises');
+    await press('Volume');
+    expect(page()).toContain('2 sessions');
+    expect(page()).toContain('480');
+    await press(`${formatDate(jan - 1)}, Volume: 360 kg`);
+    expect(page()).toContain('360 kg');
+    await press('Reps');
+    expect(
+      ui.root.findByProps({
+        accessibilityLabel: `${formatDate(jan - 1)}, Reps: 6`,
+      }).props.accessibilityState.selected,
+    ).toBe(true);
+    await press(`${formatDate(jan)}, Reps: 12`);
+    expect(page()).toContain('12');
+  });
+
+  test('history inspects a previous week and opens the filtered record workout', async () => {
+    const monday = startOfWeek(Date.now());
+    const previous = monday - 1;
+    const { formatDateShort } = createI18n('en', false);
+    await start([
+      { ...session(monday, '50'), name: 'Latest' },
+      { ...session(previous, '70'), name: 'Record day' },
+      { ...session(previous - 100000, '60'), name: 'Baseline' },
+    ]);
+    await press('History');
+    const week = `Week of ${formatDateShort(startOfWeek(previous))}`;
+    await press(`${week}, Volume: 780 kg`);
+    expect(page()).toContain(week);
+    await press('Sets');
+    expect(
+      ui.root.findByProps({ accessibilityLabel: `${week}, Sets: 2` }).props
+        .accessibilityState.selected,
+    ).toBe(true);
+    await press('PRs only');
+    expect(page()).not.toContain('Latest');
+    await press('Record day');
+    expect(page()).toContain('70');
+    await press('Close');
+    await press('PRs only');
+    expect(page()).toContain('Latest');
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    return act(() => ui.unmount());
+  });
+
+  test('pound entry keeps decimals and converts the same workout back to kg', async () => {
+    await start();
+    await press('START PUSH');
+    await press('Settings');
+    await press('lb');
+    await press('Start');
+    await enter('Set 1 weight in pounds', '100.');
+    expect(input('Set 1 weight in pounds').props.value).toBe('100.');
+    await press('Log set 1');
+    expect(page()).toContain('600 lb');
+    await press('Settings');
+    await press('kg');
+    await press('Start');
+    expect(input('Set 2 weight in kilograms').props.value).toBe('45.359');
+    expect(page()).toContain('272 kg');
+  });
+
+  test('undo restores a deleted set with its entered weight and position', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await start();
+    await press('START PUSH');
+    await enter('Set 1 weight in kilograms', '42.5');
+    await press('All sets');
+    await press('Set 1. Tap to remove');
+    await act(async () => alert.mock.calls[0][2]?.[1].onPress?.());
+    expect(page()).toContain('Set 1 of 1');
+    await press('Undo deletion of set 1');
+    expect(page()).toContain('Set 1 of 2');
+    expect(input('Set 1 weight in kilograms').props.value).toBe('42.5');
+  });
+
+  test('favorites, equipment and recent filters work together when adding from Library', async () => {
+    await start([session(Date.now() - 100000)]);
+    await press('START PULL');
+    await press('Library');
+    await press('Recently used');
+    await press('Barbell');
+    await press('Bench Press');
+    await press('Add to favorites');
+    await press('Close');
+    await press('Favorites');
+    await press('Bench Press');
+    await press('Add to workout');
+    expect(
+      ui.root.findByProps({ accessibilityLabel: 'Start' }).props
+        .accessibilityState.selected,
+    ).toBe(true);
+    await press('Library');
+    expect(
+      ui.root.findByProps({ accessibilityLabel: 'Library' }).props
+        .accessibilityState.selected,
+    ).toBe(true);
+    const row = ui.root.find(
+      n =>
+        typeof n.props.onPress === 'function' &&
+        typeof n.props.onLongPress === 'function' &&
+        n.findAll(c => c.props.children === 'Bench Press').length > 0,
+    );
+    await act(async () => row.props.onPress());
+    expect(page()).toContain('already added');
+  });
+
+  test('swapping an unstarted lift keeps its prescription but not its weight', async () => {
+    await start();
+    await press('START PUSH');
+    await enter('Set 1 weight in kilograms', '60');
+    await press('Swap exercise');
+    await press('Dumbbell');
+    await act(async () =>
+      ui.root
+        .find(n => n.props.placeholder === 'Exercise or muscle')
+        .props.onChangeText('Chest Fly'),
+    );
+    await press('Chest Fly');
+    await press('Done');
+    expect(page()).toContain('Chest Fly');
+    expect(page()).toContain('Set 1 of 2');
+    expect(input('Set 1 weight in kilograms').props.value).toBe('');
+  });
+
+  test('logging carries values forward, advances, and can undo across exercises', async () => {
+    await start();
+    expect(page()).toContain('About 10 min');
+    expect(page()).not.toContain('This week');
+    await press('START PUSH');
+    await enter('Set 1 weight in kilograms', '٦٠');
+    await press('Increase weight by 2.5 kg');
+    await press('Increase reps');
+    await press('Log set 1');
+    expect(input('Set 2 weight in kilograms').props.value).toBe('62.5');
+    expect(input('Set 2 reps').props.value).toBe('7');
+    expect(page()).toContain('Skip');
+    await press('Log set 2');
+    expect(page()).toContain('Set 1 of 3');
+    await press('History');
+    await press('Start');
+    await press('Undo · Bench Press');
+    expect(page()).toContain('Set 2 of 2');
+    expect(page()).not.toContain('Skip');
+    await press('Finish');
+    expect(page()).toContain('4 unlogged sets');
+    expect(ui.root.findByType(MuscleMap).props.primary).toEqual(['chest']);
+    await press('Keep going');
+    await press('Log set 2');
+    await press('Finish');
+    await press('Save workout');
+    expect(page()).toContain('START PULL');
+    expect(page()).toContain('1 / 2 workouts');
+    await press('History');
+    expect(page()).toContain('875 kg');
+    expect(page()).not.toContain('Incline Dumbbell Press');
+  });
+
+  test('edits do not create sets, restart rest, or affect saved records until confirmed', async () => {
+    const pull = {
+      ...session(10000),
+      routineId: shortPlan[1].id,
+      name: 'Pull',
+      exercises: [],
+    };
+    await start([pull, session(9000)]);
+    await press('START PUSH');
+    await press('Log set 1');
+    await press('Skip');
+    await press('All sets');
+    await press('Edit set 1');
+    await enter('Set 1 weight in kilograms', '70');
+    await press('Cancel');
+    await press('All sets');
+    await press('Edit set 1');
+    expect(input('Set 1 weight in kilograms').props.value).toBe('60');
+    await enter('Set 1 weight in kilograms', '65');
+    await press('Save');
+    expect(page()).not.toContain('Skip');
+    expect(input('Set 2 weight in kilograms').props.value).toBe('65');
+    await press('Finish');
+    expect(page()).toContain('New personal records');
+    expect(page()).toContain('65 kg · Previous best 60 kg');
+    expect(page()).toContain('+30 kg');
+    await press('Keep going');
+    expect(page()).toContain('Set 2 of 2');
+  });
+
+  test('requires positive reps and at least one logged set', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await start();
+    await press('START PUSH');
+    await enter('Set 1 reps', '0');
+    await press('Log set 1');
+    expect(alert).toHaveBeenLastCalledWith(
+      'How many reps?',
+      expect.any(String),
+    );
+    await press('Finish');
+    expect(alert).toHaveBeenLastCalledWith(
+      'No completed sets',
+      expect.any(String),
+    );
+    expect(page()).not.toContain('Save workout');
+  });
+
+  test('Arabic supports logging and saving via the translated review', async () => {
+    await AsyncStorage.setItem('gymtracker:lang', 'ar');
+    await start();
+    await press('ابدأ Push');
+    await press('سجّل المجموعة 1');
+    await press('إنهاء');
+    expect(page()).toContain('ملخص التمرين');
+    expect(page()).toContain('العضلات التي درّبتها');
+    await press('حفظ التمرين');
+    expect(page()).toContain('ابدأ Pull');
+  });
+});
+
+test('one streak week per calendar week, with the current week still open', () => {
+  const day = (date: number) => new Date(2026, 0, date, 12).getTime();
+  const history = [5, 4, 3, -4, -18].map(date => session(day(date)));
+  expect(weeklyStreak(history, day(12))).toBe(3);
+  expect(weeklyStreak(history, day(19))).toBe(0);
+  expect(weeklyStreak([session(day(13)), ...history], day(13))).toBe(4);
+  expect(weeklyStreak([], day(13))).toBe(0);
+});
+
+test('estimated duration responds to programmed sets and rest length', () => {
+  expect(estimatedMinutes(routines[0], 90)).toBe(40);
+  expect(estimatedMinutes(routines[0], 30)).toBe(25);
+});
+
+test('history and pre-entered values take priority over copied sets', () => {
+  const prior = session(1000);
+  prior.exercises[0].sets.push({
+    id: 's2',
+    weight: '45',
+    reps: '12',
+    done: true,
+  });
+  const state = reducer(
+    { ...initialState, routines, history: [prior] },
+    { type: 'startRoutine', id: routines[0].id },
+  );
+  const [e] = state.active!.exercises;
+  const log = {
+    type: 'logSet' as const,
+    workoutExerciseId: e.id,
+    setId: e.sets[0].id,
+  };
+  const logged = reducer(state, log);
+  expect(logged.active!.exercises[0].sets[1]).toMatchObject({
+    weight: '45',
+    reps: '12',
+    done: false,
+  });
+  expect(reducer(logged, log)).toBe(logged);
+  const updated = reducer(
+    { ...state, history: [] },
+    {
+      type: 'updateSet',
+      workoutExerciseId: e.id,
+      setId: e.sets[1].id,
+      patch: { weight: '80' },
+    },
+  );
+  expect(reducer(updated, log).active!.exercises[0].sets[1].weight).toBe('80');
+});
+
+test('summary compares the matching session, checks lifetime records and removes overlapping secondary targets', () => {
+  const find = (id: string) => initialState.exercises.find(ex => ex.id === id);
+  const workout = session(5000, '70');
+  workout.exercises.push({
+    ...workout.exercises[0],
+    id: 'press',
+    exerciseId: 'default-15',
+  });
+  const recent = { ...session(4000, '90'), routineId: 'another' };
+  const previous = session(3000, '60');
+  const result = summarizeWorkout(workout, [recent, previous], find);
+  expect(result.previous).toBe(previous);
+  expect(result.records).toHaveLength(0);
+  expect(result.muscles.primary).toEqual(['chest', 'shoulders']);
+  expect(result.muscles.secondary).not.toContain('shoulders');
+  expect(result.muscles.secondary.filter(m => m === 'triceps')).toHaveLength(1);
+  const custom = { ...workout, routineId: undefined };
+  expect(summarizeWorkout(custom, [recent], find).delta).toBeUndefined();
+  const match = { ...custom, exercises: [...custom.exercises].reverse() };
+  expect(summarizeWorkout(custom, [recent, match], find).delta).toBe(0);
+});

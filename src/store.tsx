@@ -11,10 +11,11 @@ import React, {
 import { AppState } from 'react-native';
 import { openDefaultDataStore } from './database';
 import { EXERCISE_CATALOG } from './exerciseCatalog';
+import { exerciseNameKey } from './exerciseData';
 import { bottomOfRange } from './plans';
 import { DataStore, Persisted } from './storage';
 import { Exercise, MuscleGroup, Routine, Workout, WorkoutSet } from './types';
-import { uid } from './utils';
+import { finishedWorkout, uid } from './utils';
 
 /** Where the app saved everything before SQLite; now only read once to import. */
 const LEGACY_STORAGE_KEY = 'gymtracker:v1';
@@ -51,13 +52,6 @@ const DEFAULT_EXERCISES: Exercise[] = [
   muscle: muscle as MuscleGroup,
 }));
 
-/** "Pull-up", "Pullups" and "pull ups" all compare equal. */
-const nameKey = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '')
-    .replace(/s$/, '');
-
 /**
  * Adds the bundled exercise catalog to a library. Anything whose id or name is
  * already there (including archived exercises) is skipped, so custom exercises
@@ -65,10 +59,10 @@ const nameKey = (name: string) =>
  */
 export function withCatalog(exercises: Exercise[]): Exercise[] {
   const ids = new Set(exercises.map(e => e.id));
-  const names = new Set(exercises.map(e => nameKey(e.name)));
+  const names = new Set(exercises.map(e => exerciseNameKey(e.name)));
   const added: Exercise[] = [];
   for (const [id, name, muscle] of EXERCISE_CATALOG) {
-    if (ids.has(id) || names.has(nameKey(name))) continue;
+    if (ids.has(id) || names.has(exerciseNameKey(name))) continue;
     added.push({ id, name, muscle });
   }
   return added.length ? [...exercises, ...added] : exercises;
@@ -76,10 +70,14 @@ export function withCatalog(exercises: Exercise[]): Exercise[] {
 
 export interface State {
   loaded: boolean;
+  returning: boolean;
   exercises: Exercise[];
   history: Workout[]; // newest first
+  weighIns: Record<string, number>; // local YYYY-MM-DD to kg
   active: Workout | null;
   restSeconds: number; // default rest between sets
+  unit: 'kg' | 'lb';
+  favorites: string[];
   routines: Routine[]; // weekly plan, one per training day
   rest: { endsAt: number; total: number } | null; // running rest timer
 }
@@ -87,6 +85,15 @@ export interface State {
 type Action =
   | { type: 'load'; payload: Partial<State> }
   | { type: 'addExercise'; exercise: Exercise }
+  | { type: 'toggleFavorite'; id: string }
+  | { type: 'setUnit'; unit: State['unit'] }
+  | { type: 'swapExercise'; workoutExerciseId: string; exerciseId: string }
+  | {
+      type: 'restoreSet';
+      workoutExerciseId: string;
+      set: WorkoutSet;
+      index: number;
+    }
   | { type: 'deleteExercise'; id: string }
   | { type: 'startWorkout'; name?: string } // UI passes the localized name
   | { type: 'renameWorkout'; name: string }
@@ -101,9 +108,11 @@ type Action =
       setId: string;
       patch: Partial<WorkoutSet>;
     }
-  | { type: 'finishWorkout' }
+  | { type: 'logSet'; workoutExerciseId: string; setId: string }
+  | { type: 'finishWorkout'; finishedAt?: number }
   | { type: 'discardWorkout' }
   | { type: 'deleteWorkout'; id: string }
+  | { type: 'weighIn'; date: string; kg: number | null }
   | { type: 'setRestSeconds'; seconds: number }
   | { type: 'startRest' }
   | { type: 'adjustRest'; endsAt: number }
@@ -115,20 +124,46 @@ type Action =
 
 export const initialState: State = {
   loaded: false,
+  returning: false,
   exercises: withCatalog(DEFAULT_EXERCISES),
   history: [],
+  weighIns: {},
   active: null,
   restSeconds: 90,
+  unit: 'kg',
+  favorites: [],
   routines: [],
   rest: null,
 };
 
-const newSet = (prev?: WorkoutSet): WorkoutSet => ({
+const startRest = (seconds: number) => ({
+  endsAt: Date.now() + seconds * 1000,
+  total: seconds,
+});
+
+const newSet = (
+  prev?: Pick<WorkoutSet, 'weight' | 'reps'>,
+  followPrevious = false,
+): WorkoutSet => ({
+  followPrevious,
   id: uid(),
   weight: prev?.weight ?? '',
   reps: prev?.reps ?? '',
   done: false,
 });
+
+function plannedSets(
+  history: Workout[],
+  exerciseId: string,
+  count: number,
+  reps: string,
+) {
+  const last = lastSetsFor(history, exerciseId);
+  const target = { weight: '', reps: String(bottomOfRange(reps) || '') };
+  return Array.from({ length: Math.max(1, count) }, (_, i) =>
+    newSet(last[i] ?? last[last.length - 1] ?? target, i > 0 && !last[i]),
+  );
+}
 
 function updateActive(state: State, fn: (w: Workout) => Workout): State {
   return state.active ? { ...state, active: fn(state.active) } : state;
@@ -141,6 +176,17 @@ export function reducer(state: State, action: Action): State {
 
     case 'addExercise':
       return { ...state, exercises: [...state.exercises, action.exercise] };
+
+    case 'setUnit':
+      return { ...state, unit: action.unit };
+
+    case 'toggleFavorite':
+      return {
+        ...state,
+        favorites: state.favorites.includes(action.id)
+          ? state.favorites.filter(id => id !== action.id)
+          : [...state.favorites, action.id],
+      };
 
     case 'deleteExercise':
       // Archive instead of removing so history and plans keep the name
@@ -182,6 +228,28 @@ export function reducer(state: State, action: Action): State {
         ],
       }));
 
+    case 'swapExercise':
+      return updateActive(state, w => {
+        if (w.exercises.some(e => e.exerciseId === action.exerciseId)) return w;
+        return {
+          ...w,
+          exercises: w.exercises.map(e => {
+            if (e.id !== action.workoutExerciseId || e.sets.some(s => s.done))
+              return e;
+            return {
+              ...e,
+              exerciseId: action.exerciseId,
+              sets: plannedSets(
+                state.history,
+                action.exerciseId,
+                e.sets.length,
+                e.targetReps ?? '',
+              ),
+            };
+          }),
+        };
+      });
+
     case 'removeFromWorkout':
       return updateActive(state, w => ({
         ...w,
@@ -206,9 +274,27 @@ export function reducer(state: State, action: Action): State {
         ...w,
         exercises: w.exercises.map(e =>
           e.id === action.workoutExerciseId
-            ? { ...e, sets: [...e.sets, newSet(e.sets[e.sets.length - 1])] }
+            ? {
+                ...e,
+                sets: [...e.sets, newSet(e.sets[e.sets.length - 1], true)],
+              }
             : e,
         ),
+      }));
+
+    case 'restoreSet':
+      return updateActive(state, w => ({
+        ...w,
+        exercises: w.exercises.map(e => {
+          if (
+            e.id !== action.workoutExerciseId ||
+            e.sets.some(s => s.id === action.set.id)
+          )
+            return e;
+          const sets = [...e.sets];
+          sets.splice(action.index, 0, action.set);
+          return { ...e, sets };
+        }),
       }));
 
     case 'removeSet':
@@ -222,32 +308,52 @@ export function reducer(state: State, action: Action): State {
       }));
 
     case 'updateSet':
-      return updateActive(state, w => ({
+    case 'logSet': {
+      const exercise = state.active?.exercises.find(
+        e => e.id === action.workoutExerciseId,
+      );
+      if (!exercise) return state;
+      const index = exercise.sets.findIndex(s => s.id === action.setId);
+      const set = exercise.sets[index];
+      if (!set) return state;
+      const logging = action.type === 'logSet';
+      if (
+        logging &&
+        (set.done ||
+          !Number.isSafeInteger(Number(set.reps)) ||
+          Number(set.reps) <= 0 ||
+          !Number.isFinite(Number(set.weight)))
+      ) {
+        return state;
+      }
+      const sets = [...exercise.sets];
+      const patch = logging ? { done: true } : action.patch;
+      const edited = { ...set, ...patch };
+      delete edited.followPrevious;
+      sets[index] = edited;
+      const next = sets[index + 1];
+      // An untouched suggestion follows corrections too. Historical or manually
+      // entered values are independent, even when they happen to match a target.
+      if (edited.done && next?.followPrevious && !next.done) {
+        sets[index + 1] = { ...next, weight: edited.weight, reps: edited.reps };
+      }
+      const updated = updateActive(state, w => ({
         ...w,
-        exercises: w.exercises.map(e =>
-          e.id === action.workoutExerciseId
-            ? {
-                ...e,
-                sets: e.sets.map(s =>
-                  s.id === action.setId ? { ...s, ...action.patch } : s,
-                ),
-              }
-            : e,
-        ),
+        exercises: w.exercises.map(e => (e === exercise ? { ...e, sets } : e)),
       }));
+      return logging
+        ? { ...updated, rest: startRest(state.restSeconds) }
+        : updated;
+    }
 
     case 'finishWorkout': {
       if (!state.active) return state;
-      // Keep only completed sets; drop exercises with none
-      const exercises = state.active.exercises
-        .map(e => ({ ...e, sets: e.sets.filter(s => s.done) }))
-        .filter(e => e.sets.length > 0);
-      if (exercises.length === 0) return { ...state, active: null, rest: null };
-      const finished: Workout = {
-        ...state.active,
-        exercises,
-        finishedAt: Date.now(),
-      };
+      const finished = finishedWorkout(
+        state.active,
+        action.finishedAt ?? Date.now(),
+      );
+      if (!finished.exercises.length)
+        return { ...state, active: null, rest: null };
       return {
         ...state,
         active: null,
@@ -258,6 +364,13 @@ export function reducer(state: State, action: Action): State {
 
     case 'discardWorkout':
       return { ...state, active: null, rest: null };
+
+    case 'weighIn': {
+      const weighIns = { ...state.weighIns };
+      if (action.kg === null) delete weighIns[action.date];
+      else weighIns[action.date] = action.kg;
+      return { ...state, weighIns };
+    }
 
     case 'deleteWorkout':
       return {
@@ -274,10 +387,7 @@ export function reducer(state: State, action: Action): State {
     case 'startRest':
       return {
         ...state,
-        rest: {
-          endsAt: Date.now() + state.restSeconds * 1000,
-          total: state.restSeconds,
-        },
+        rest: startRest(state.restSeconds),
       };
 
     case 'adjustRest':
@@ -321,29 +431,11 @@ export function reducer(state: State, action: Action): State {
           routineId: routine.id,
           startedAt: Date.now(),
           exercises: routine.exercises.map(re => {
-            // Start from what was lifted last time so the user can beat it
-            const last = lastSetsFor(state.history, re.exerciseId);
-            const sets = Array.from(
-              { length: Math.max(1, re.sets) },
-              (_, i) => {
-                const prev = last[i] ?? last[last.length - 1];
-                return newSet(
-                  prev ?? {
-                    id: '',
-                    weight: '',
-                    reps: bottomOfRange(re.reps)
-                      ? String(bottomOfRange(re.reps))
-                      : '',
-                    done: false,
-                  },
-                );
-              },
-            );
             return {
               id: uid(),
               exerciseId: re.exerciseId,
               targetReps: re.reps,
-              sets,
+              sets: plannedSets(state.history, re.exerciseId, re.sets, re.reps),
             };
           }),
         },
@@ -435,13 +527,23 @@ async function bootstrap(
 ): Promise<{ store: DataStore | null; payload: Partial<State> }> {
   try {
     const store = await openStore();
-    if (await store.needsLegacyImport()) {
+    const firstLaunch = await store.needsLegacyImport();
+    if (firstLaunch) {
       // Throws if AsyncStorage is unreadable: better to retry next launch than
       // to mark the import done with nothing imported
       await store.importLegacy(await AsyncStorage.getItem(LEGACY_STORAGE_KEY));
     }
     const { exercises = [], ...rest } = await store.load();
-    return { store, payload: { ...rest, exercises: mergeExercises(exercises) } };
+    return {
+      store,
+      payload: {
+        ...rest,
+        returning:
+          !firstLaunch ||
+          !!(rest.history?.length || rest.active || rest.routines?.length),
+        exercises: mergeExercises(exercises),
+      },
+    };
   } catch {
     return { store: null, payload: await readLegacy() };
   }

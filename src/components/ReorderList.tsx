@@ -10,6 +10,7 @@ import { useI18n } from '../i18n';
 import { colors, spacing } from '../theme';
 import { moveItem, slotAt } from '../utils';
 import { Text } from './Text';
+import { Icon } from './Icon';
 
 export interface ReorderItem {
   id: string;
@@ -219,7 +220,7 @@ function Row({
         testID={`drag-handle-${id}`}
         hitSlop={{ top: 8, bottom: 8 }}
       >
-        <Text style={styles.grip}>≡</Text>
+        <Icon name="grip" color={colors.muted} />
       </View>
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>
@@ -265,7 +266,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  grip: { color: colors.muted, fontSize: 26, fontWeight: '700' },
   text: { flex: 1 },
   title: { color: colors.text, fontSize: 16, fontWeight: '800' },
   subtitle: { color: colors.muted, fontSize: 12, marginTop: 2 },

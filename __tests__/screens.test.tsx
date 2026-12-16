@@ -1,7 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { saveDocuments } from '@react-native-documents/picker';
+import BlobUtil from 'react-native-blob-util';
+import Share from 'react-native-share';
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import App from '../App';
+import { Icon } from '../src/components/Icon';
+import { MuscleMap } from '../src/components/MuscleMap';
 import { createI18n } from '../src/i18n/core';
 import { buildPlan, SPLITS } from '../src/plans';
 import { initialState } from '../src/store';
@@ -27,9 +32,172 @@ const render = async () => {
 beforeEach(() => AsyncStorage.clear());
 afterEach(() => ReactTestRenderer.act(() => r.unmount()));
 
-test('home invites the user to set up a plan', async () => {
+test('the center Start tab opens by default and invites the user to set up a plan', async () => {
   await render();
+  const tabs = r.root.findAll(node => node.props.accessibilityRole === 'tab', {
+    deep: false,
+  });
+  expect(tabs).toHaveLength(5);
+  const start = tabs[Math.floor(tabs.length / 2)];
+  expect(start.props).toMatchObject({
+    accessibilityLabel: 'Start',
+    accessibilityState: { selected: true },
+  });
+  expect(start.findByType(Icon).props.name).toBe('playOutline');
   expect(textOf(r)).toContain('Plan your training week');
+});
+
+function tap(label: string) {
+  const button = r.root.find(
+    n =>
+      typeof n.props.onPress === 'function' &&
+      (n.props.accessibilityLabel === label ||
+        n.findAll(c => c.props.children === label).length > 0),
+  );
+  return ReactTestRenderer.act(async () => button.props.onPress());
+}
+
+function expectSelectedTab(label: string) {
+  const tab = r.root.find(
+    n =>
+      n.props.accessibilityRole === 'tab' &&
+      n.props.accessibilityLabel === label,
+  );
+  expect(tab.props.accessibilityState.selected).toBe(true);
+}
+
+test('Settings previews the plan before saving Excel or sharing the generated PDF', async () => {
+  const routines = buildPlan(SPLITS[0], initialState.exercises, t);
+  await AsyncStorage.setItem('gymtracker:v1', JSON.stringify({ routines }));
+  await render();
+  await tap('Settings');
+  await tap('Export data');
+  await tap('Weekly plan');
+  await tap('Preview');
+  expect(
+    r.root.findAllByProps({ children: 'routine_exercise_id' }).length,
+  ).toBeGreaterThan(0);
+  expect(BlobUtil.fs.writeFile).toHaveBeenCalledWith(
+    expect.stringMatching(/\.xlsx$/),
+    expect.stringMatching(/^UEs/),
+    'base64',
+  );
+  await tap('Save');
+  expect(saveDocuments).toHaveBeenCalledWith(
+    expect.objectContaining({
+      sourceUris: [expect.stringMatching(/^file:\/\/\/cache\/.*\.xlsx$/)],
+    }),
+  );
+  await tap('Close');
+  await tap('PDF');
+  await tap('Preview');
+  expect(
+    r.root.findAll(n => n.props.source?.uri === 'file:///cache/report.pdf'),
+  ).toHaveLength(1);
+  await tap('Share');
+  expect(Share.open).toHaveBeenCalledWith(
+    expect.objectContaining({
+      url: 'file:///cache/report.pdf',
+      type: 'application/pdf',
+    }),
+  );
+});
+
+test('plan setup returns to Start and choosing another day updates the workout', async () => {
+  await render();
+  await tap('Plan your training week');
+  expectSelectedTab('Plan');
+  await tap('6 days per week');
+  await tap('USE THIS PLAN');
+  expectSelectedTab('Start');
+  const days = r.root
+    .findByProps({ horizontal: true })
+    .findAll(node => node.props.accessibilityRole === 'button', {
+      deep: false,
+    });
+  expect(days).toHaveLength(6);
+  await tap('Legs B');
+  expect(days[5].props.accessibilityState.selected).toBe(true);
+  expect(textOf(r)).toContain('START LEGS B');
+  await tap('START LEGS B');
+  expect(textOf(r)).toContain('Leg Press');
+  expect(textOf(r)).toContain('Target 4 × 8-10');
+});
+
+test('starting from Plan keeps the live session safe when revisiting Plan', async () => {
+  const routines = buildPlan(SPLITS[0], initialState.exercises, t);
+  await AsyncStorage.setItem('gymtracker:v1', JSON.stringify({ routines }));
+  await render();
+  await tap('Plan');
+  await tap('Start Push');
+  expectSelectedTab('Start');
+  await tap('Increase weight by 2.5 kg');
+  await tap('Log set 1');
+  await tap('Plan');
+  expectSelectedTab('Plan');
+  expect(
+    r.root.findAll(
+      n =>
+        n.props.accessibilityRole === 'button' &&
+        n.props.accessibilityLabel?.startsWith('Start '),
+    ),
+  ).toHaveLength(0);
+  await tap('Resume workout');
+  expectSelectedTab('Start');
+  expect(textOf(r)).toContain('Skip');
+  expect(
+    r.root.findByProps({ accessibilityLabel: 'Set 2 weight in kilograms' })
+      .props.value,
+  ).toBe('2.5');
+});
+
+test('creating a movement in the picker keeps it selected and clears conflicting filters', async () => {
+  await render();
+  await tap('START WORKOUT');
+  await tap('Add exercises');
+  await tap('Favorites');
+  await tap('Create new exercise');
+  await ReactTestRenderer.act(async () =>
+    r.root
+      .findByProps({ placeholder: 'Exercise name' })
+      .props.onChangeText('My row'),
+  );
+  await tap('Back');
+  await tap('Save');
+  expect(
+    r.root.findByProps({ placeholder: 'Exercise or muscle' }).props.value,
+  ).toBe('My row');
+  await tap('Clear search');
+  await tap('Add (1)');
+  expect(textOf(r)).toContain('My row');
+  expect(textOf(r)).toContain('Set 1 of 1');
+});
+
+test('filtering by a supporting muscle opens details before any sessions', async () => {
+  await render();
+  await tap('Library');
+  await ReactTestRenderer.act(async () =>
+    r.root
+      .find(n => n.props.placeholder === 'Exercise or muscle')
+      .props.onChangeText('barbell bench press - medium grip'),
+  );
+  await tap('Muscles');
+  await tap('Triceps');
+  expect(r.root.findByType(MuscleMap).props.primary).toEqual(['triceps']);
+  await tap('Show exercises · Triceps');
+  expect(r.root.findByProps({ children: 'Secondary' })).toBeDefined();
+  await tap('Barbell Bench Press - Medium Grip');
+  expect(
+    r.root.findByProps({ accessibilityLabel: 'Pause demo' }),
+  ).toBeDefined();
+  expect(r.root.findByType(MuscleMap).props).toMatchObject({
+    primary: ['chest'],
+    secondary: ['shoulders', 'triceps'],
+  });
+  expect(r.root.findByProps({ children: 'Shoulders, Triceps' })).toBeDefined();
+  expect(r.root.findByProps({ children: 'No sessions yet' })).toBeDefined();
+  await tap('Close');
+  expect(r.root.findAllByType(MuscleMap)).toHaveLength(0);
 });
 
 test('home shows the plan days and starts the next one', async () => {
@@ -78,6 +246,33 @@ describe('a started plan day', () => {
     ).toHaveLength(0);
   });
 
+  test('the exercise header toggles the muscle map while logging sets', async () => {
+    await startPush();
+    const toggle = () =>
+      ReactTestRenderer.act(async () => press('Bench Press').props.onPress());
+    await toggle();
+    expect(r.root.findByType(MuscleMap).props.primary).toEqual(['chest']);
+    expect(textOf(r)).toContain('Set 1 weight');
+    await toggle();
+    expect(r.root.findAllByType(MuscleMap)).toHaveLength(0);
+    expect(textOf(r)).toContain('Target 4 × 6-8');
+  });
+
+  test('a workout thumbnail opens a demo without changing the sets', async () => {
+    await startPush();
+    const preview = r.root.find(
+      n =>
+        n.props.accessibilityLabel === 'View exercise demo for Bench Press' &&
+        typeof n.props.onPress === 'function',
+    );
+    expect(textOf(r)).not.toContain('Pause demo');
+    await ReactTestRenderer.act(async () => preview.props.onPress());
+    expect(textOf(r)).toContain('Pause demo');
+    await ReactTestRenderer.act(async () => press('Close').props.onPress());
+    expect(textOf(r)).not.toContain('Pause demo');
+    expect(textOf(r)).toContain('Target 4 × 6-8');
+  });
+
   test('an empty workout can still be renamed', async () => {
     await render();
     await ReactTestRenderer.act(async () =>
@@ -96,9 +291,7 @@ describe('a started plan day', () => {
       firstIndex('Incline Dumbbell Press'),
     );
 
-    await ReactTestRenderer.act(async () =>
-      press('⇅  Reorder').props.onPress(),
-    );
+    await ReactTestRenderer.act(async () => press('Reorder').props.onPress());
     expect(
       r.root.findAll(n => n.props.testID?.startsWith('drag-handle-')).length,
     ).toBeGreaterThan(0);

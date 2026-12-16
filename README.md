@@ -1,5 +1,21 @@
 This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
 
+## History
+
+- **Workouts** shows weekly totals, personal records and session details. **Calendar** marks training days; select a date to see its workouts.
+- **Body weight** stores one weigh-in per local date. Choose a date to backfill it or tap an entry to edit or delete it. Weekly averages use logged days only, starting Monday. The chart shows the latest seven readings or recorded weeks. Changing kg/lb changes the display, not the stored measurements.
+- **Exercises** charts the last seven sessions per exercise. Search by exercise and switch between top weight, volume and total reps.
+
+## Exporting data
+
+In **Settings → Export data**, select Excel, CSV or PDF, choose a report and tap **Preview** before saving or sharing. Files are generated locally. Custom dates include both endpoints and use the local workout start date or weigh-in date. The weekly plan always reflects the current plan. Active sessions are excluded.
+
+- **Excel (.xlsx)** includes one sheet per nonempty selection plus `Metadata` (GymTracker schema version 1). `Workouts` has one row per completed set, `BodyWeight` one per date, and `WeeklyPlan` one per planned exercise or empty day. Stable IDs, one-based ordering, UTC timestamps, original kg values, exercise details and rep targets are retained for future imports. Keep the original workbook unchanged. Import is not yet supported.
+- **CSV** exports a single table in UTF-8 with kg values. Potential spreadsheet formulas are prefixed with an apostrophe.
+- **PDF** uses the selected language and display units and is intended for reading or printing.
+
+Rebuild the native app after installing the dependencies (run `bundle exec pod install` in `ios` on macOS).
+
 # Getting Started
 
 > **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.

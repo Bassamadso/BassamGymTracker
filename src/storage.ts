@@ -26,7 +26,7 @@ import { uid } from './utils';
  */
 
 /** The part of the app state that is saved. */
-export type Persisted = Omit<State, 'loaded'>;
+export type Persisted = Omit<State, 'loaded' | 'returning'>;
 
 type Param = string | number | null;
 
@@ -150,7 +150,8 @@ const num = (v: unknown) => (typeof v === 'number' ? v : 0);
  * Built-in exercises ship with the app (`default-*` and the `db-*` catalog), so
  * they are not saved — unless archived, which has to survive a restart.
  */
-const isBuiltIn = (id: string) => id.startsWith('default-') || id.startsWith('db-');
+const isBuiltIn = (id: string) =>
+  id.startsWith('default-') || id.startsWith('db-');
 export const persistedExercises = (exercises: Exercise[]) =>
   exercises.filter(e => !isBuiltIn(e.id) || e.archived);
 
@@ -224,7 +225,13 @@ async function writeWorkout(tx: SqlExecutor, w: Workout) {
     tx,
     'workout_exercises',
     ['id', 'workout_id', 'exercise_id', 'target_reps', 'position'],
-    w.exercises.map((e, i) => [e.id, w.id, e.exerciseId, e.targetReps ?? null, i]),
+    w.exercises.map((e, i) => [
+      e.id,
+      w.id,
+      e.exerciseId,
+      e.targetReps ?? null,
+      i,
+    ]),
   );
   await insertRows(
     tx,
@@ -268,14 +275,19 @@ async function writeAll(tx: SqlExecutor, p: Partial<Persisted>) {
   if (p.routines) await writeRoutines(tx, p.routines);
   // Oldest first, so insertion order matches the order they were done in
   for (const w of [...(p.history ?? [])].reverse()) await writeWorkout(tx, w);
-  if (p.restSeconds !== undefined) await setMeta(tx, 'restSeconds', p.restSeconds);
+  if (p.restSeconds !== undefined)
+    await setMeta(tx, 'restSeconds', p.restSeconds);
   await writeJsonMeta(tx, 'active', p.active);
   await writeJsonMeta(tx, 'rest', p.rest);
 }
 
 /* ─────────────────────────── readers ─────────────────────────── */
 
-function groupBy<T>(rows: Record<string, unknown>[], key: string, make: (r: Record<string, unknown>) => T) {
+function groupBy<T>(
+  rows: Record<string, unknown>[],
+  key: string,
+  make: (r: Record<string, unknown>) => T,
+) {
   const out = new Map<string, T[]>();
   for (const r of rows) {
     const k = text(r[key]);
@@ -302,6 +314,25 @@ async function readAll(db: SqlDb): Promise<Partial<Persisted>> {
     meta.set(text(r.key), parseJson(r.value));
   }
   const restSeconds = meta.get('restSeconds');
+  const unit = meta.get('unit');
+  if (unit === 'lb' || unit === 'kg') out.unit = unit;
+  const favorites = meta.get('favorites');
+  const weighIns = meta.get('weighIns');
+  if (isObject(weighIns)) {
+    out.weighIns = {};
+    for (const [date, kg] of Object.entries(weighIns)) {
+      if (
+        /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+        Number.isFinite(Date.parse(date)) &&
+        typeof kg === 'number' &&
+        Number.isFinite(kg) &&
+        kg > 0
+      )
+        out.weighIns[date] = kg;
+    }
+  }
+  if (Array.isArray(favorites))
+    out.favorites = favorites.filter(id => typeof id === 'string');
   if (typeof restSeconds === 'number') out.restSeconds = restSeconds;
   const active = meta.get('active');
   if (active && typeof active === 'object') out.active = active as Workout;
@@ -370,7 +401,9 @@ async function readAll(db: SqlDb): Promise<Partial<Persisted>> {
     r => ({
       id: text(r.id),
       exerciseId: text(r.exercise_id),
-      ...(typeof r.target_reps === 'string' ? { targetReps: r.target_reps } : {}),
+      ...(typeof r.target_reps === 'string'
+        ? { targetReps: r.target_reps }
+        : {}),
       sets: sets.get(text(r.id)) ?? [],
     }),
   );
@@ -502,6 +535,11 @@ export async function createDataStore(db: SqlDb): Promise<DataStore> {
         if (next.restSeconds !== prev.restSeconds) {
           await setMeta(tx, 'restSeconds', next.restSeconds);
         }
+        if (next.unit !== prev.unit) await setMeta(tx, 'unit', next.unit);
+        if (next.weighIns !== prev.weighIns)
+          await setMeta(tx, 'weighIns', next.weighIns);
+        if (next.favorites !== prev.favorites)
+          await setMeta(tx, 'favorites', next.favorites);
         if (next.active !== prev.active) {
           await writeJsonMeta(tx, 'active', next.active);
         }

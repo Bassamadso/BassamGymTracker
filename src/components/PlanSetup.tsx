@@ -1,13 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  Alert,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useI18n } from '../i18n';
 import { buildPlan, SPLITS } from '../plans';
 import { useStore } from '../store';
@@ -18,13 +10,7 @@ import { Button, Card, Header } from './ui';
 const DAY_OPTIONS = [3, 4, 5, 6];
 
 /** Lets the user pick how many days a week they train and a starting split. */
-export function PlanSetup({
-  visible,
-  onClose,
-}: {
-  visible: boolean;
-  onClose: () => void;
-}) {
+export function PlanSetup({ onClose }: { onClose: () => void }) {
   const { state, dispatch, exerciseById } = useStore();
   const { t, exerciseName, ltr } = useI18n();
   const [days, setDays] = useState(3);
@@ -51,104 +37,116 @@ export function PlanSetup({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={styles.root}>
-        <Header
-          kicker={t('plan.weekly')}
-          title={t('plan.yourSplit')}
-          right={
+    <View style={styles.root}>
+      <Header
+        kicker={t('plan.weekly')}
+        title={t('plan.yourSplit')}
+        right={
+          state.routines.length ? (
             <Button
               title={t('common.cancel')}
               variant="ghost"
               onPress={onClose}
             />
-          }
-        />
-        <ScrollView contentContainerStyle={styles.body}>
-          <Text style={styles.question}>{t('plan.howMany')}</Text>
-          <View style={styles.days}>
-            {DAY_OPTIONS.map(d => (
-              <Pressable
-                key={d}
-                onPress={() => setDays(d)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: d === days }}
-                accessibilityLabel={t('plan.daysPerWeek', { count: d })}
-                style={[styles.day, d === days && styles.dayOn]}
-              >
-                <Text style={[styles.dayNum, d === days && styles.dayTextOn]}>
-                  {d}
-                </Text>
-                <Text style={[styles.dayLabel, d === days && styles.dayTextOn]}>
-                  {t('plan.days')}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <View style={styles.modes}>
+          ) : null
+        }
+      />
+      <ScrollView contentContainerStyle={styles.body}>
+        <Text style={styles.question}>{t('plan.howMany')}</Text>
+        <View style={styles.days}>
+          {DAY_OPTIONS.map(d => (
             <Pressable
-              onPress={() => setCustom(false)}
-              style={[styles.mode, !custom && styles.modeOn]}
+              key={d}
+              onPress={() => setDays(d)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: d === days }}
+              accessibilityLabel={t('plan.daysPerWeek', { count: d })}
+              style={[styles.day, d === days && styles.dayOn]}
             >
-              <Text style={[styles.modeText, !custom && styles.modeTextOn]}>
-                {t('plan.recommended')}
+              <Text style={[styles.dayNum, d === days && styles.dayTextOn]}>
+                {d}
+              </Text>
+              <Text style={[styles.dayLabel, d === days && styles.dayTextOn]}>
+                {t('plan.days')}
               </Text>
             </Pressable>
-            <Pressable
-              onPress={() => setCustom(true)}
-              style={[styles.mode, custom && styles.modeOn]}
-            >
-              <Text style={[styles.modeText, custom && styles.modeTextOn]}>
-                {t('plan.custom')}
-              </Text>
-            </Pressable>
-          </View>
-
-          {custom ? (
-            <Text style={styles.desc}>
-              {t('plan.emptyDays', { count: days })}
-            </Text>
-          ) : (
-            <>
-              <Text style={styles.splitTitle}>{t(split.titleKey)}</Text>
-              <Text style={styles.desc}>{t(split.descriptionKey)}</Text>
-            </>
-          )}
-
-          {preview.map((r, i) => (
-            <Card key={r.id}>
-              <Text style={type.kicker}>{t('plan.day', { n: i + 1 })}</Text>
-              <Text style={styles.routineName}>{r.name}</Text>
-              {r.exercises.length ? (
-                r.exercises.map(e => {
-                  const ex = exerciseById(e.exerciseId);
-                  return (
-                    <Text key={e.id} style={styles.exLine}>
-                      {ex ? exerciseName(ex) : t('workout.deletedExercise')}
-                      <Text style={styles.muted}>
-                        {'  '}
-                        {ltr(`${e.sets} × ${e.reps}`)}
-                      </Text>
-                    </Text>
-                  );
-                })
-              ) : (
-                <Text style={styles.muted}>{t('common.noExercises')}</Text>
-              )}
-            </Card>
           ))}
+        </View>
 
-          <Button big title={t('plan.use')} onPress={apply} />
-        </ScrollView>
-      </SafeAreaView>
-    </Modal>
+        <View style={styles.modes}>
+          <Pressable
+            onPress={() => setCustom(false)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: !custom }}
+            style={[styles.mode, !custom && styles.modeOn]}
+          >
+            <Text style={[styles.modeText, !custom && styles.modeTextOn]}>
+              {t('plan.recommended')}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setCustom(true)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: custom }}
+            style={[styles.mode, custom && styles.modeOn]}
+          >
+            <Text style={[styles.modeText, custom && styles.modeTextOn]}>
+              {t('plan.custom')}
+            </Text>
+          </Pressable>
+        </View>
+
+        {custom ? (
+          <Text style={styles.desc}>
+            {t('plan.emptyDays', { count: days })}
+          </Text>
+        ) : (
+          <>
+            <Text style={styles.splitTitle}>{t(split.titleKey)}</Text>
+            <Text style={styles.desc}>{t(split.descriptionKey)}</Text>
+          </>
+        )}
+
+        {preview.map((r, i) => (
+          <Card key={r.id}>
+            <Text style={type.kicker}>{t('plan.day', { n: i + 1 })}</Text>
+            <Text style={styles.routineName}>{r.name}</Text>
+            {r.exercises.length ? (
+              r.exercises.map(e => {
+                const ex = exerciseById(e.exerciseId);
+                return (
+                  <View key={e.id} style={styles.exLine}>
+                    <Text style={styles.exercise}>
+                      {ex ? exerciseName(ex) : t('workout.deletedExercise')}
+                    </Text>
+                    <Text style={styles.muted}>
+                      {ltr(`${e.sets} × ${e.reps}`)}
+                    </Text>
+                  </View>
+                );
+              })
+            ) : (
+              <Text style={styles.muted}>{t('common.noExercises')}</Text>
+            )}
+          </Card>
+        ))}
+      </ScrollView>
+      <View style={styles.footer}>
+        <Button big title={t('plan.use')} onPress={apply} />
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  body: { paddingHorizontal: spacing(4), paddingBottom: spacing(10) },
+  body: { paddingHorizontal: spacing(4), paddingBottom: spacing(2) },
+  footer: {
+    paddingHorizontal: spacing(4),
+    paddingVertical: spacing(3),
+    borderTopColor: colors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   question: {
     color: colors.text,
     fontSize: 16,
@@ -199,6 +197,12 @@ const styles = StyleSheet.create({
     marginTop: spacing(1),
     marginBottom: spacing(2),
   },
-  exLine: { color: colors.text, fontSize: 14, paddingVertical: 2 },
-  muted: { color: colors.muted },
+  exLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  exercise: { flex: 1, color: colors.text, fontSize: 14 },
+  muted: { color: colors.muted, fontVariant: ['tabular-nums'] },
 });

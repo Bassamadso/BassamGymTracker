@@ -7,6 +7,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { colors, spacing, type } from '../theme';
+import { Icon, IconName } from './Icon';
 import { Text } from './Text';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
@@ -17,21 +18,28 @@ export function Button({
   variant = 'primary',
   style,
   disabled,
+  selected,
+  accessibilityLabel,
   big,
+  icon,
 }: {
   title: string;
   onPress: () => void;
   variant?: Variant;
   style?: ViewStyle;
   disabled?: boolean;
+  selected?: boolean;
+  accessibilityLabel?: string;
   big?: boolean;
+  icon?: IconName;
 }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: !!disabled, selected }}
       style={({ pressed }) => [
         styles.btn,
         big && styles.big,
@@ -41,6 +49,19 @@ export function Button({
         style,
       ]}
     >
+      {icon ? (
+        <Icon
+          name={icon}
+          color={
+            variant === 'primary'
+              ? colors.onAccent
+              : variant === 'ghost'
+              ? colors.accent
+              : colors.text
+          }
+          size={big ? 20 : 18}
+        />
+      ) : null}
       <Text
         style={[
           styles.btnText,
@@ -78,7 +99,12 @@ export function Header({
     <View style={styles.header}>
       <View style={styles.flex}>
         {kicker ? <Text style={type.kicker}>{kicker}</Text> : null}
-        <Text style={type.display} numberOfLines={1}>
+        <Text
+          style={type.display}
+          accessibilityRole="header"
+          numberOfLines={2}
+          adjustsFontSizeToFit
+        >
           {title}
         </Text>
       </View>
@@ -111,9 +137,11 @@ export function StatTile({
 
 export function Pill({
   text,
+  icon,
   tone = 'accent',
 }: {
   text: string;
+  icon?: IconName;
   tone?: 'accent' | 'gold';
 }) {
   return (
@@ -123,6 +151,13 @@ export function Pill({
         tone === 'gold' ? styles.pillGold : styles.pillAccent,
       ]}
     >
+      {icon ? (
+        <Icon
+          name={icon}
+          size={14}
+          color={tone === 'gold' ? colors.gold : colors.accent}
+        />
+      ) : null}
       <Text
         style={[
           styles.pillText,
@@ -153,21 +188,30 @@ export function Empty({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   btn: {
+    flexDirection: 'row',
+    gap: spacing(2),
+    minHeight: 44,
     paddingVertical: spacing(3),
     paddingHorizontal: spacing(4),
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  big: { paddingVertical: spacing(5), borderRadius: 20 },
+  big: { paddingVertical: spacing(4), borderRadius: 15 },
   primary: { backgroundColor: colors.accent },
   secondary: { backgroundColor: colors.cardAlt },
   danger: { backgroundColor: colors.danger },
   ghost: { backgroundColor: 'transparent' },
   pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
   disabled: { opacity: 0.4 },
-  btnText: { color: colors.text, fontWeight: '700', fontSize: 15 },
-  bigText: { fontSize: 18, fontWeight: '900', letterSpacing: 0.5 },
+  btnText: {
+    color: colors.text,
+    fontWeight: '700',
+    fontSize: 15,
+    textAlign: 'center',
+    flexShrink: 1,
+  },
+  bigText: { fontSize: 16, fontWeight: '900', letterSpacing: 0.5 },
   primaryText: { color: colors.onAccent },
   ghostText: { color: colors.accent },
   card: {
@@ -182,7 +226,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing(5),
+    paddingHorizontal: spacing(4),
     paddingTop: spacing(4),
     paddingBottom: spacing(3),
     gap: spacing(3),
@@ -204,6 +248,9 @@ const styles = StyleSheet.create({
   },
   tileUnit: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: spacing(2),
     paddingVertical: 2,
     borderRadius: 8,

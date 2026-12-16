@@ -12,6 +12,9 @@ const empty: Persisted = {
   history: [],
   active: null,
   restSeconds: 90,
+  unit: 'kg',
+  favorites: [],
+  weighIns: {},
   routines: [],
   rest: null,
 };
@@ -42,7 +45,9 @@ test('creates the schema once and can be opened again', async () => {
   const db = openMemoryDb();
   await createDataStore(db);
   await createDataStore(db);
-  expect((await db.execute('PRAGMA user_version')).rows[0].user_version).toBe(1);
+  expect((await db.execute('PRAGMA user_version')).rows[0].user_version).toBe(
+    1,
+  );
   const tables = (
     await db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
   ).rows.map(r => r.name);
@@ -93,12 +98,17 @@ test('saves and reloads everything, newest workout first', async () => {
       ],
     },
     restSeconds: 120,
+    unit: 'lb',
+    favorites: ['default-0'],
+    weighIns: { '2026-01-05': 72.55 },
     rest: { endsAt: 123, total: 90 },
     routines: [
       {
         id: 'r1',
         name: 'Push',
-        exercises: [{ id: 're1', exerciseId: 'default-0', sets: 4, reps: '6-8' }],
+        exercises: [
+          { id: 're1', exerciseId: 'default-0', sets: 4, reps: '6-8' },
+        ],
       },
       { id: 'r2', name: 'Pull', exercises: [] },
     ],
@@ -106,6 +116,7 @@ test('saves and reloads everything, newest workout first', async () => {
   await store.save(empty, next);
 
   const loaded = await (await createDataStore(db)).load();
+  expect(loaded.weighIns).toEqual(next.weighIns);
   expect(loaded.exercises).toEqual([
     { id: 'mine', name: 'Zercher Squat', muscle: 'Legs' },
     { id: 'db-Plank', name: 'Plank', muscle: 'Core', archived: true },
@@ -119,6 +130,8 @@ test('saves and reloads everything, newest workout first', async () => {
   expect(loaded.active).toEqual(next.active);
   expect(loaded.rest).toEqual(next.rest);
   expect(loaded.restSeconds).toBe(120);
+  expect(loaded.unit).toBe('lb');
+  expect(loaded.favorites).toEqual(['default-0']);
 });
 
 test('typing in a set rewrites one small row, not the history', async () => {
@@ -232,7 +245,9 @@ describe('importing the old AsyncStorage save', () => {
       {
         id: 'r1',
         name: 'Push',
-        exercises: [{ id: 're1', exerciseId: 'default-0', sets: 4, reps: '6-8' }],
+        exercises: [
+          { id: 're1', exerciseId: 'default-0', sets: 4, reps: '6-8' },
+        ],
       },
     ],
     restSeconds: 75,

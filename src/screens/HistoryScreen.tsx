@@ -10,60 +10,187 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ExerciseIcon } from '../components/ExerciseIcon';
+import { Icon } from '../components/Icon';
 import { Text } from '../components/Text';
-import { Button, Card, Empty, Header, Pill, StatTile } from '../components/ui';
+import { HistoryChart } from '../components/HistoryChart';
+import { dateKey, HistoryCalendar } from '../components/HistoryCalendar';
+import { WeightHistory } from '../components/WeightHistory';
+import { ExerciseProgress } from '../components/ExerciseProgress';
+import { Button, Card, Header, Pill, StatTile } from '../components/ui';
 import { useI18n } from '../i18n';
 import { useStore } from '../store';
 import { colors, spacing, type } from '../theme';
 import { Workout } from '../types';
 import { completedSets, prCounts, workoutVolume } from '../utils';
 
-export function HistoryScreen() {
+export function HistoryScreen({ onTrain }: { onTrain: () => void }) {
+  const { t } = useI18n();
+  const tabs = ['workouts', 'calendar', 'body', 'exercises'] as const;
+  const [tab, setTab] = useState<(typeof tabs)[number]>('workouts');
+  return (
+    <View style={styles.root}>
+      <Header kicker={t('history.kicker')} title={t('history.title')} />
+      <View style={styles.tabs}>
+        {tabs.map(key => (
+          <Pressable
+            key={key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: key === tab }}
+            style={[styles.tab, tab === key && styles.selected]}
+            onPress={() => setTab(key)}
+          >
+            <Text
+              numberOfLines={2}
+              adjustsFontSizeToFit
+              style={[styles.tabText, tab === key && styles.highlight]}
+            >
+              {t(`history.${key}`)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {tab === 'body' ? (
+        <WeightHistory />
+      ) : tab === 'exercises' ? (
+        <ExerciseProgress />
+      ) : (
+        <WorkoutHistory
+          key={tab}
+          calendar={tab === 'calendar'}
+          onTrain={onTrain}
+        />
+      )}
+    </View>
+  );
+}
+
+function WorkoutHistory({
+  calendar,
+  onTrain,
+}: {
+  calendar: boolean;
+  onTrain: () => void;
+}) {
   const { state } = useStore();
-  const { t, formatKg } = useI18n();
-  const [open, setOpen] = useState<number | null>(null);
+  const { t, formatKg, formatDate } = useI18n();
+  const [selected, setSelected] = useState(
+    state.history[0]?.startedAt ?? Date.now(),
+  );
+  const days = useMemo(() => {
+    const map = new Map<string, Workout[]>();
+    if (calendar)
+      for (const workout of state.history) {
+        const key = dateKey(workout.startedAt);
+        const day = map.get(key);
+        if (day) day.push(workout);
+        else map.set(key, [workout]);
+      }
+    return map;
+  }, [calendar, state.history]);
+  const [open, setOpen] = useState<Workout | null>(null);
+  const [prOnly, setPrOnly] = useState(false);
   const total = useMemo(
     () => state.history.reduce((n, w) => n + workoutVolume(w), 0),
     [state.history],
   );
   const prs = useMemo(() => prCounts(state.history), [state.history]);
+  const records = useMemo(
+    () => state.history.filter(w => prs[w.id] > 0),
+    [state.history, prs],
+  );
 
   return (
     <View style={styles.root}>
       <FlatList
-        data={state.history}
+        data={
+          calendar
+            ? days.get(dateKey(selected)) ?? []
+            : prOnly && records.length
+            ? records
+            : state.history
+        }
         keyExtractor={w => w.id}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
-          <>
-            <Header kicker={t('history.kicker')} title={t('history.title')} />
-            {state.history.length ? (
-              <View style={[styles.tiles, styles.pad]}>
+          calendar ? (
+            <View style={styles.pad}>
+              <HistoryCalendar
+                selected={selected}
+                marked={new Set(days.keys())}
+                onSelect={setSelected}
+              />
+              <Text style={[type.section, styles.dateTitle]}>
+                {formatDate(selected)}
+              </Text>
+            </View>
+          ) : state.history.length ? (
+            <View style={styles.pad}>
+              <View style={styles.tiles}>
                 <StatTile
                   label={t('history.workouts')}
                   value={String(state.history.length)}
                 />
                 <StatTile label={t('history.lifted')} value={formatKg(total)} />
+                <StatTile
+                  label={t('history.prs')}
+                  value={String(
+                    Object.values(prs).reduce((sum, count) => sum + count, 0),
+                  )}
+                />
               </View>
-            ) : null}
-          </>
+              <HistoryChart history={state.history} />
+              <View style={styles.recent}>
+                <Text accessibilityRole="header" style={type.section}>
+                  {t('history.recent')}
+                </Text>
+                {records.length ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: prOnly }}
+                    onPress={() => setPrOnly(!prOnly)}
+                    style={[styles.filter, prOnly && styles.filterOn]}
+                  >
+                    <Text style={styles.filterText}>{t('history.prOnly')}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          ) : undefined
         }
         ListEmptyComponent={
-          <Empty
-            title={t('history.emptyTitle')}
-            subtitle={t('history.emptyBody')}
-          />
+          calendar ? (
+            <Text style={styles.emptyBody}>{t('history.noDay')}</Text>
+          ) : (
+            <View style={styles.empty}>
+              <View style={styles.emptyIcon}>
+                <Icon name="history" size={40} color={colors.accent} />
+              </View>
+              <Text style={type.section}>{t('history.emptyTitle')}</Text>
+              <Text style={styles.emptyBody}>{t('history.emptyBody')}</Text>
+              {!state.active ? (
+                <Button
+                  title={t('history.train')}
+                  icon="train"
+                  onPress={onTrain}
+                />
+              ) : null}
+            </View>
+          )
         }
-        renderItem={({ item, index }) => (
-          <Pressable onPress={() => setOpen(index)} style={styles.pad}>
+        renderItem={({ item }) => (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setOpen(item)}
+            style={styles.pad}
+          >
             <WorkoutSummary workout={item} prs={prs[item.id] ?? 0} />
           </Pressable>
         )}
       />
-      {open !== null && state.history[open] ? (
+      {open ? (
         <WorkoutDetail
-          workout={state.history[open]}
-          prs={prs[state.history[open].id] ?? 0}
+          workout={open}
+          prs={prs[open.id] ?? 0}
           onClose={() => setOpen(null)}
         />
       ) : null}
@@ -86,9 +213,11 @@ function WorkoutSummary({ workout, prs }: { workout: Workout; prs: number }) {
       <View style={styles.flex}>
         <View style={styles.titleRow}>
           <Text style={styles.title} numberOfLines={1}>
-            {workout.name}
+            {workout.name || t('summary.unnamed')}
           </Text>
-          {prs > 0 ? <Pill tone="gold" text={`🏆 ${prs}`} /> : null}
+          {prs > 0 ? (
+            <Pill icon="trophy" tone="gold" text={String(prs)} />
+          ) : null}
         </View>
         <Text style={styles.meta}>
           {[
@@ -108,6 +237,7 @@ function WorkoutSummary({ workout, prs }: { workout: Workout; prs: number }) {
             .join(' · ')}
         </Text>
       </View>
+      <Icon name="next" size={16} color={colors.muted} />
     </Card>
   );
 }
@@ -122,7 +252,8 @@ function WorkoutDetail({
   onClose: () => void;
 }) {
   const { dispatch, exerciseById } = useStore();
-  const { t, exerciseName, formatDate, formatDuration, formatKg } = useI18n();
+  const { t, exerciseName, formatDate, formatDuration, formatKg, weight } =
+    useI18n();
 
   const del = () =>
     Alert.alert(t('history.deleteTitle'), t('history.deleteBody'), [
@@ -142,7 +273,7 @@ function WorkoutDetail({
       <SafeAreaView style={styles.root}>
         <Header
           kicker={formatDate(workout.startedAt)}
-          title={workout.name}
+          title={workout.name || t('summary.unnamed')}
           right={
             <Button
               title={t('common.close')}
@@ -183,7 +314,7 @@ function WorkoutDetail({
                       <Text style={styles.setNum}>{i + 1}</Text>
                       <Text style={[styles.setText, isTop && styles.setTop]}>
                         {t('set.line', {
-                          weight: s.weight || 0,
+                          weight: weight(Number(s.weight)),
                           reps: s.reps || 0,
                         })}
                       </Text>
@@ -205,6 +336,30 @@ function WorkoutDetail({
 }
 
 const styles = StyleSheet.create({
+  tabs: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    marginBottom: 16,
+    padding: 3,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+  },
+  tab: {
+    flex: 1,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 11,
+  },
+  tabText: {
+    color: colors.muted,
+    fontWeight: '700',
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  selected: { backgroundColor: colors.accentSoft },
+  highlight: { color: colors.accent },
+  dateTitle: { marginVertical: 12 },
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   list: { paddingBottom: spacing(10) },
@@ -216,10 +371,49 @@ const styles = StyleSheet.create({
   },
   pad: { paddingHorizontal: spacing(4) },
   tiles: { flexDirection: 'row', gap: spacing(2.5), marginBottom: spacing(4) },
-  summary: { flexDirection: 'row', gap: spacing(4), alignItems: 'center' },
+  recent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+    marginTop: 6,
+  },
+  filter: {
+    borderRadius: 18,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: colors.cardAlt,
+  },
+  filterOn: {
+    backgroundColor: colors.goldSoft,
+    borderColor: colors.gold,
+    borderWidth: 1,
+  },
+  filterText: { color: colors.gold, fontWeight: '700', fontSize: 13 },
+  empty: {
+    alignItems: 'center',
+    paddingHorizontal: spacing(8),
+    paddingVertical: spacing(10),
+    gap: 12,
+  },
+  emptyBody: {
+    color: colors.muted,
+    textAlign: 'center',
+    lineHeight: 21,
+    marginBottom: 10,
+  },
+  emptyIcon: {
+    backgroundColor: colors.accentSoft,
+    borderRadius: 40,
+    padding: 18,
+    marginBottom: 8,
+  },
+  summary: { flexDirection: 'row', gap: spacing(3), alignItems: 'center' },
   dateBlock: {
     width: 54,
-    height: 58,
+    minHeight: 58,
     borderRadius: 14,
     backgroundColor: colors.cardAlt,
     alignItems: 'center',

@@ -1,19 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import {
-  FlatList,
-  Modal,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useI18n } from '../i18n';
-import { useStore } from '../store';
+import { equipmentFor, isAlternative } from '../exerciseData';
 import { colors, spacing } from '../theme';
-import { MUSCLE_GROUPS, MuscleGroup } from '../types';
+import { Exercise, MUSCLE_GROUPS, MuscleGroup } from '../types';
+import { useExerciseFilters } from './ExerciseFilters';
 import { ExerciseForm } from './ExerciseForm';
 import { ExerciseIcon } from './ExerciseIcon';
+import { ExerciseSearch } from './ExerciseSearch';
+import { Icon } from './Icon';
 import { Text } from './Text';
 import { Button } from './ui';
 
@@ -23,41 +19,43 @@ export function ExercisePicker({
   onClose,
   onPick,
   existingIds = [],
+  replacing,
 }: {
   visible: boolean;
   onClose: () => void;
   onPick: (ids: string[]) => void;
   /** Exercises already in the workout/day; shown as added and not selectable. */
   existingIds?: string[];
+  replacing?: Exercise;
 }) {
-  const { state } = useStore();
-  const { t, exerciseName, muscleName, matchesSearch, compare } = useI18n();
+  const { t, exerciseName, muscleName, primaryTarget } = useI18n();
   const [query, setQuery] = useState('');
   const [muscle, setMuscle] = useState<MuscleGroup | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
+  const { controls, matches, reset } = useExerciseFilters(query);
 
   const list = useMemo(
     () =>
-      state.exercises
-        .filter(
-          e =>
-            !e.archived &&
-            (!muscle || e.muscle === muscle) &&
-            matchesSearch(e, query),
-        )
-        .sort((a, b) => compare(exerciseName(a), exerciseName(b))),
-    [state.exercises, query, muscle, matchesSearch, compare, exerciseName],
+      matches.filter(e =>
+        replacing
+          ? isAlternative(replacing, e)
+          : !muscle || e.muscle === muscle,
+      ),
+    [matches, muscle, replacing],
   );
 
   const toggle = (id: string) =>
-    setSelected(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]));
+    setSelected(s =>
+      s.includes(id) ? s.filter(x => x !== id) : replacing ? [id] : [...s, id],
+    );
 
   const close = () => {
     setSelected([]);
     setQuery('');
     setMuscle(null);
     setCreating(false);
+    reset();
     onClose();
   };
 
@@ -66,15 +64,40 @@ export function ExercisePicker({
     close();
   };
 
+  if (creating) {
+    const cancel = () => setCreating(false);
+    return (
+      <Modal visible={visible} animationType="slide" onRequestClose={cancel}>
+        <SafeAreaView style={styles.root}>
+          <ExerciseForm
+            initialMuscle={muscle ?? undefined}
+            onCancel={cancel}
+            onCreated={e => {
+              setCreating(false);
+              setSelected(s => [...s, e.id]);
+              setMuscle(null);
+              reset();
+              setQuery(e.name);
+            }}
+          />
+        </SafeAreaView>
+      </Modal>
+    );
+  }
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={close}>
       <SafeAreaView style={styles.root}>
         <View style={styles.top}>
           <Button title={t('common.cancel')} variant="ghost" onPress={close} />
-          <Text style={styles.title}>{t('picker.title')}</Text>
+          <Text style={styles.title}>
+            {replacing ? primaryTarget(replacing) : t('picker.title')}
+          </Text>
           <Button
             title={
-              selected.length
+              replacing
+                ? t('common.done')
+                : selected.length
                 ? t('picker.addCount', { count: selected.length })
                 : t('common.add')
             }
@@ -85,61 +108,61 @@ export function ExercisePicker({
         </View>
 
         <View style={styles.pad}>
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t('library.search')}
-            placeholderTextColor={colors.muted}
-            style={styles.search}
-          />
-          <FlatList
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            data={[null, ...MUSCLE_GROUPS]}
-            keyExtractor={m => m ?? 'all'}
-            contentContainerStyle={styles.chips}
-            renderItem={({ item }) => (
-              <Pressable
-                onPress={() => setMuscle(item)}
-                style={[styles.chip, muscle === item && styles.chipActive]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    muscle === item && styles.chipTextOn,
-                  ]}
+          <ExerciseSearch query={query} onChange={setQuery} />
+          {controls}
+          {!replacing ? (
+            <FlatList
+              horizontal
+              keyboardShouldPersistTaps="handled"
+              showsHorizontalScrollIndicator={false}
+              data={[null, ...MUSCLE_GROUPS]}
+              keyExtractor={m => m ?? 'all'}
+              contentContainerStyle={styles.chips}
+              renderItem={({ item }) => (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: muscle === item }}
+                  onPress={() => setMuscle(item)}
+                  style={[styles.chip, muscle === item && styles.chipActive]}
                 >
-                  {item ? muscleName(item) : t('picker.all')}
-                </Text>
-              </Pressable>
-            )}
-          />
-          {creating ? (
-            <ExerciseForm
-              onCancel={() => setCreating(false)}
-              onCreated={e => {
-                setCreating(false);
-                setSelected(s => [...s, e.id]);
-              }}
+                  <Text
+                    style={[
+                      styles.chipText,
+                      muscle === item && styles.chipTextOn,
+                    ]}
+                  >
+                    {item ? muscleName(item) : t('picker.all')}
+                  </Text>
+                </Pressable>
+              )}
             />
-          ) : (
-            <Button
-              title={t('picker.create')}
-              variant="secondary"
-              onPress={() => setCreating(true)}
-              style={{ marginBottom: spacing(3) }}
-            />
-          )}
+          ) : null}
         </View>
 
         <FlatList
           data={list}
           keyExtractor={e => e.id}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          ListHeaderComponent={
+            !replacing ? (
+              <Button
+                title={t('picker.create')}
+                icon="plus"
+                variant="secondary"
+                onPress={() => setCreating(true)}
+                style={styles.create}
+              />
+            ) : undefined
+          }
+          ListEmptyComponent={
+            <Text style={styles.noMatches}>{t('library.noMatches')}</Text>
+          }
           contentContainerStyle={styles.pad}
           renderItem={({ item }) => {
             const on = selected.includes(item.id);
             const added = existingIds.includes(item.id);
+            const equipment = equipmentFor(item);
             return (
               <Pressable
                 onPress={() => toggle(item.id)}
@@ -152,15 +175,15 @@ export function ExercisePicker({
                 <View style={styles.flex}>
                   <Text style={styles.name}>{exerciseName(item)}</Text>
                   <Text style={styles.muscle}>
-                    {added
-                      ? `${muscleName(item.muscle)} · ${t(
-                          'picker.alreadyAdded',
-                        )}`
-                      : muscleName(item.muscle)}
+                    {primaryTarget(item)}
+                    {equipment ? ` · ${t(`equipment.${equipment}`)}` : ''}
+                    {added ? ` · ${t('picker.alreadyAdded')}` : ''}
                   </Text>
                 </View>
-                <View style={[styles.check, on && styles.checkOn]}>
-                  {on ? <Text style={styles.checkMark}>✓</Text> : null}
+                <View style={[styles.check, (on || added) && styles.checkOn]}>
+                  {on || added ? (
+                    <Icon name="check" size={16} color={colors.onAccent} />
+                  ) : null}
                 </View>
               </Pressable>
             );
@@ -179,17 +202,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: spacing(1),
   },
-  title: { color: colors.text, fontSize: 17, fontWeight: '700' },
-  pad: { paddingHorizontal: spacing(4) },
-  search: {
-    backgroundColor: colors.card,
+  title: {
     color: colors.text,
-    borderRadius: 10,
-    paddingHorizontal: spacing(3),
-    paddingVertical: spacing(3),
-    fontSize: 16,
+    fontSize: 17,
+    fontWeight: '700',
+    flexShrink: 1,
+    textAlign: 'center',
   },
-  chips: { gap: spacing(2), paddingVertical: spacing(3) },
+  pad: { paddingHorizontal: spacing(4) },
+  noMatches: { textAlign: 'center', color: colors.muted, marginTop: 16 },
+  create: { marginBottom: spacing(3) },
+  chips: { gap: spacing(2), paddingBottom: spacing(3) },
   chip: {
     paddingHorizontal: spacing(3),
     paddingVertical: spacing(1.5),
@@ -225,5 +248,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  checkMark: { color: colors.onAccent, fontWeight: '900', fontSize: 13 },
 });

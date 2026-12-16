@@ -19,6 +19,7 @@ import { sanitizeRepRange, uid } from '../utils';
 import { COLLAPSED_HEIGHT, DragSortList } from './DragSortList';
 import { ExerciseIcon } from './ExerciseIcon';
 import { ExercisePicker } from './ExercisePicker';
+import { Icon, IconName } from './Icon';
 import { Text } from './Text';
 import { Button, Card, Empty } from './ui';
 
@@ -33,7 +34,7 @@ export function RoutineEditor({
   onClose: () => void;
 }) {
   const { dispatch, exerciseById } = useStore();
-  const { t, exerciseName, muscleName, ltr } = useI18n();
+  const { t, exerciseName, primaryTarget, ltr } = useI18n();
   const [draft, setDraft] = useState(routine);
   const [picking, setPicking] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -187,7 +188,7 @@ export function RoutineEditor({
                             style={styles.handle}
                             hitSlop={{ top: 8, bottom: 8 }}
                           >
-                            <Text style={styles.grip}>≡</Text>
+                            <Icon name="grip" color={colors.muted} />
                           </View>
                           <ExerciseIcon exercise={ex} size={44} />
                           <View style={styles.flex}>
@@ -195,7 +196,7 @@ export function RoutineEditor({
                               {name}
                             </Text>
                             <Text style={styles.muted}>
-                              {ex ? muscleName(ex.muscle) : ''}
+                              {ex ? primaryTarget(ex) : ''}
                             </Text>
                           </View>
                           {collapsed ? (
@@ -204,7 +205,7 @@ export function RoutineEditor({
                             </Text>
                           ) : (
                             <IconBtn
-                              label="✕"
+                              label="close"
                               a11y={t('exercise.removeA11y', { name })}
                               onPress={() => remove(e.id)}
                             />
@@ -218,7 +219,7 @@ export function RoutineEditor({
                               </Text>
                               <View style={styles.stepper}>
                                 <IconBtn
-                                  label="−"
+                                  label="minus"
                                   a11y={t('editor.fewerSets')}
                                   onPress={() =>
                                     update(e.id, {
@@ -228,7 +229,7 @@ export function RoutineEditor({
                                 />
                                 <Text style={styles.stepValue}>{e.sets}</Text>
                                 <IconBtn
-                                  label="+"
+                                  label="plus"
                                   a11y={t('editor.moreSets')}
                                   onPress={() =>
                                     update(e.id, {
@@ -267,6 +268,7 @@ export function RoutineEditor({
 
             <Button
               title={t('workout.addExercises')}
+              icon="plus"
               variant="secondary"
               onPress={() => setPicking(true)}
               style={styles.gap}
@@ -297,7 +299,7 @@ function IconBtn({
   a11y,
   onPress,
 }: {
-  label: string;
+  label: IconName;
   a11y: string;
   onPress: () => void;
 }) {
@@ -309,7 +311,7 @@ function IconBtn({
       accessibilityLabel={a11y}
       style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
     >
-      <Text style={styles.iconText}>{label}</Text>
+      <Icon name={label} />
     </Pressable>
   );
 }
@@ -359,7 +361,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  grip: { color: colors.muted, fontSize: 28, fontWeight: '700' },
   sets: {
     color: colors.accent,
     fontWeight: '900',
@@ -400,7 +401,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconText: { color: colors.text, fontSize: 16, fontWeight: '800' },
   pressed: { opacity: 0.6 },
   gap: { marginTop: spacing(1), marginBottom: spacing(2) },
 });

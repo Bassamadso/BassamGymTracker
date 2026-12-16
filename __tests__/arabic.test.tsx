@@ -44,12 +44,17 @@ describe('with Arabic selected', () => {
     for (const word of [
       'جاهز للتمرين؟',
       'خطّط لأسبوع تدريبك',
-      'تمرين',
       'السجل',
       'المكتبة',
     ]) {
       expect(json).toContain(word);
     }
+    expect(
+      r.root.findByProps({
+        accessibilityRole: 'tab',
+        accessibilityLabel: 'ابدأ',
+      }).props.accessibilityState.selected,
+    ).toBe(true);
     expect(json).not.toContain('Plan your training week');
     expect(json).not.toContain('Ready to lift?');
   });
@@ -63,6 +68,7 @@ describe('with Arabic selected', () => {
     await ReactTestRenderer.act(async () => press('ابدأ دفع').props.onPress());
     const json = textOf();
     expect(json).toContain('ضغط البنش'); // Bench Press
+    expect(json).toContain('عرض طريقة أداء تمرين ضغط البنش');
     expect(json).toContain('الهدف 4 × 6-8');
     expect(json).toContain('رقم'); // SET column
     expect(json).not.toContain('Bench Press');
@@ -75,7 +81,7 @@ describe('with Arabic selected', () => {
     );
     // Add the first exercise from the picker
     await ReactTestRenderer.act(async () =>
-      press('+  أضف تمارين').props.onPress(),
+      press('أضف تمارين').props.onPress(),
     );
     const [row] = r.root.findAll(
       n =>

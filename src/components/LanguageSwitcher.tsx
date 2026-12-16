@@ -1,55 +1,42 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { LANGUAGE_NAMES, LANGUAGES, useI18n } from '../i18n';
-import { colors, spacing, type } from '../theme';
+import { Pressable, StyleSheet } from 'react-native';
+import { LANGUAGE_NAMES, useI18n } from '../i18n';
+import { colors } from '../theme';
+import { Icon } from './Icon';
 import { Text } from './Text';
 
-/**
- * English / العربية switch. Its label is written in both languages on purpose,
- * so it can still be found after switching to one you can't read.
- */
+/** Show the other language in its own script, even before a layout restart. */
 export function LanguageSwitcher() {
   const { lang, setLanguage } = useI18n();
+  const next = lang === 'ar' ? 'en' : 'ar';
   return (
-    <View style={styles.wrap}>
-      <Text style={type.kicker}>Language · اللغة</Text>
-      <View style={styles.options}>
-        {LANGUAGES.map(l => {
-          const on = l === lang;
-          return (
-            <Pressable
-              key={l}
-              onPress={() => setLanguage(l)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              style={[styles.option, on && styles.optionOn]}
-            >
-              <Text style={[styles.optionText, on && styles.optionTextOn]}>
-                {LANGUAGE_NAMES[l]}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
+    <Pressable
+      onPress={() => setLanguage(next)}
+      accessibilityRole="button"
+      accessibilityLabel={`Language · اللغة · ${LANGUAGE_NAMES[next]}`}
+      style={({ pressed }) => [styles.option, pressed && styles.pressed]}
+      hitSlop={5}
+    >
+      <Icon name="globe" size={17} color={colors.muted} />
+      <Text style={styles.label}>{LANGUAGE_NAMES[next]}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginTop: spacing(6), gap: spacing(2) },
-  options: {
-    flexDirection: 'row',
-    backgroundColor: colors.card,
-    borderRadius: 14,
-    padding: spacing(1),
-  },
   option: {
-    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: spacing(2.5),
-    borderRadius: 10,
+    justifyContent: 'center',
+    gap: 7,
+    borderRadius: 22,
+    minHeight: 36,
+    paddingHorizontal: 13,
+    paddingVertical: 5,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
   },
-  optionOn: { backgroundColor: colors.accent },
-  optionText: { color: colors.muted, fontWeight: '700' },
-  optionTextOn: { color: colors.onAccent, fontWeight: '800' },
+  label: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  pressed: { opacity: 0.7 },
 });

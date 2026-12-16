@@ -91,7 +91,13 @@ const defaultValue: I18nContextValue = {
 const I18nContext = createContext<I18nContextValue>(defaultValue);
 
 /** Provides the active language; follows the device until the user picks one. */
-export function I18nProvider({ children }: { children: React.ReactNode }) {
+export function I18nProvider({
+  children,
+  unit = 'kg',
+}: {
+  children: React.ReactNode;
+  unit?: 'kg' | 'lb';
+}) {
   const [lang, setLang] = useState<Lang>(detectDeviceLanguage);
   const [ready, setReady] = useState(false);
 
@@ -122,11 +128,11 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({
-      ...createI18n(lang, I18nManager.isRTL),
+      ...createI18n(lang, I18nManager.isRTL, unit),
       ready,
       setLanguage,
     }),
-    [lang, ready, setLanguage],
+    [lang, ready, setLanguage, unit],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

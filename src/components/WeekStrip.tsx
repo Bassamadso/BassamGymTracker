@@ -3,27 +3,45 @@ import { StyleSheet, View } from 'react-native';
 import { useI18n } from '../i18n';
 import { colors, spacing } from '../theme';
 import { Workout } from '../types';
-import { DAY_MS, startOfWeek } from '../utils';
+import { startOfWeek } from '../utils';
+import { Icon } from './Icon';
 import { Text } from './Text';
 
-/** Mon–Sun dots, lit on days with a finished workout. */
-export function WeekStrip({ history }: { history: Workout[] }) {
-  const { dayInitials } = useI18n();
-  const weekStart = startOfWeek(Date.now());
-  const todayIdx = Math.floor((Date.now() - weekStart) / DAY_MS);
-  const trained = new Set(
-    history
-      .filter(w => w.startedAt >= weekStart)
-      .map(w => Math.floor((w.startedAt - weekStart) / DAY_MS)),
-  );
+/** Monday to Sunday, using local calendar dates across clock changes. */
+export function WeekStrip({
+  sessions,
+  now,
+}: {
+  sessions: Workout[];
+  now: number;
+}) {
+  const { t, dayInitials, formatDate } = useI18n();
+  const weekStart = startOfWeek(now);
+  const weekday = (ts: number) => (new Date(ts).getDay() + 6) % 7;
+  const todayIdx = weekday(now);
+  const trained = new Set(sessions.map(w => weekday(w.startedAt)));
 
   return (
     <View style={styles.row}>
       {dayInitials.map((d, i) => {
+        const date = new Date(weekStart);
+        date.setDate(date.getDate() + i);
         const on = trained.has(i);
         const today = i === todayIdx;
         return (
-          <View key={i} style={styles.col}>
+          <View
+            key={i}
+            style={styles.col}
+            accessible
+            accessibilityLabel={[
+              formatDate(date.getTime()),
+              today && t('set.today'),
+              on && t('home.trained'),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          >
+            <Text style={[styles.day, today && styles.dayToday]}>{d}</Text>
             <View
               style={[
                 styles.dot,
@@ -31,9 +49,18 @@ export function WeekStrip({ history }: { history: Workout[] }) {
                 today && !on && styles.dotToday,
               ]}
             >
-              {on ? <Text style={styles.check}>✓</Text> : null}
+              {on ? (
+                <Icon name="check" color={colors.onAccent} size={19} />
+              ) : (
+                <Text
+                  style={[styles.date, today && styles.dayToday]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {date.getDate()}
+                </Text>
+              )}
             </View>
-            <Text style={[styles.day, today && styles.dayToday]}>{d}</Text>
           </View>
         );
       })}
@@ -43,10 +70,11 @@ export function WeekStrip({ history }: { history: Workout[] }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between' },
-  col: { alignItems: 'center', gap: spacing(1.5) },
+  col: { alignItems: 'center', flex: 1, gap: spacing(1.5) },
   dot: {
-    width: 34,
-    height: 34,
+    width: '90%',
+    maxWidth: 34,
+    aspectRatio: 1,
     borderRadius: 17,
     backgroundColor: colors.cardAlt,
     alignItems: 'center',
@@ -54,7 +82,7 @@ const styles = StyleSheet.create({
   },
   dotOn: { backgroundColor: colors.accent },
   dotToday: { borderWidth: 2, borderColor: colors.accent },
-  check: { color: colors.onAccent, fontWeight: '900' },
+  date: { color: colors.text, fontSize: 14, fontWeight: '700' },
   day: { color: colors.muted, fontSize: 12, fontWeight: '700' },
   dayToday: { color: colors.accent },
 });

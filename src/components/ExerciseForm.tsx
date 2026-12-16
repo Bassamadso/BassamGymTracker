@@ -1,25 +1,33 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import { useI18n } from '../i18n';
 import { useStore } from '../store';
-import { colors, spacing } from '../theme';
+import { colors, spacing, type } from '../theme';
 import { Exercise, MUSCLE_GROUPS, MuscleGroup } from '../types';
 import { uid } from '../utils';
 import { Text } from './Text';
 import { Button } from './ui';
 
-/** Inline form for creating a custom exercise. */
+/** Shared by Library and the exercise picker. */
 export function ExerciseForm({
   onCreated,
   onCancel,
+  initialMuscle = 'Chest',
 }: {
   onCreated?: (e: Exercise) => void;
   onCancel: () => void;
+  initialMuscle?: MuscleGroup;
 }) {
   const { dispatch } = useStore();
   const { t, muscleName } = useI18n();
   const [name, setName] = useState('');
-  const [muscle, setMuscle] = useState<MuscleGroup>('Chest');
+  const [muscle, setMuscle] = useState<MuscleGroup>(initialMuscle);
 
   const save = () => {
     const trimmed = name.trim();
@@ -30,19 +38,31 @@ export function ExerciseForm({
   };
 
   return (
-    <View style={styles.box}>
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={styles.body}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+    >
+      <Text style={type.section} accessibilityRole="header">
+        {t('picker.create')}
+      </Text>
       <TextInput
         value={name}
         onChangeText={setName}
         placeholder={t('form.namePlaceholder')}
+        accessibilityLabel={t('form.namePlaceholder')}
         placeholderTextColor={colors.muted}
         style={styles.input}
         autoFocus
       />
+      <Text style={type.kicker}>{t('targets.group')}</Text>
       <View style={styles.chips}>
         {MUSCLE_GROUPS.map(m => (
           <Pressable
             key={m}
+            accessibilityRole="button"
+            accessibilityState={{ selected: muscle === m }}
             onPress={() => setMuscle(m)}
             style={[styles.chip, muscle === m && styles.chipActive]}
           >
@@ -66,17 +86,13 @@ export function ExerciseForm({
           style={styles.flex}
         />
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  box: {
-    backgroundColor: colors.card,
-    borderRadius: 14,
-    padding: spacing(4),
-    marginBottom: spacing(3),
-  },
+  root: { flex: 1, backgroundColor: colors.bg },
+  body: { padding: spacing(4), gap: spacing(3) },
   input: {
     backgroundColor: colors.cardAlt,
     color: colors.text,
@@ -89,11 +105,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing(2),
-    marginVertical: spacing(3),
   },
   chip: {
     paddingHorizontal: spacing(3),
-    paddingVertical: spacing(1.5),
+    minHeight: 40,
+    justifyContent: 'center',
     borderRadius: 20,
     backgroundColor: colors.cardAlt,
   },

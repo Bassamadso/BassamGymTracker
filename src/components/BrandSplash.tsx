@@ -13,9 +13,11 @@ export const SLOGAN = ['ACHIEVE', 'DREAMS', 'STRIVE', 'ONWARD'];
  */
 export function BrandSplash({
   ready,
+  returning = false,
   onFinish,
 }: {
   ready: boolean;
+  returning?: boolean;
   onFinish: () => void;
 }) {
   const lift = useRef(new Animated.Value(0)).current;
@@ -62,9 +64,9 @@ export function BrandSplash({
   }, []);
 
   useEffect(() => {
-    if (ready && introDone.current) exit();
+    if (ready && (returning || introDone.current)) exit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
+  }, [ready, returning]);
 
   const exit = () => {
     if (exiting.current) return;

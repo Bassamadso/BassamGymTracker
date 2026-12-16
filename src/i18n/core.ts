@@ -1,3 +1,6 @@
+import type { Muscle } from '../exerciseCatalog';
+import { exerciseTargets } from '../exerciseData';
+import type { Exercise, MuscleGroup } from '../types';
 import { ar } from './ar';
 import { CALENDAR } from './calendar';
 import { en, MessageKey } from './en';
@@ -67,8 +70,21 @@ interface Named {
  * Everything the UI needs to speak one language. Pure, so it can be tested
  * without React; `useI18n` memoizes one per language.
  */
-export function createI18n(lang: Lang, isRTL: boolean) {
-  const t: Translate = (key, params) => translate(lang, key, params);
+export function createI18n(
+  lang: Lang,
+  isRTL: boolean,
+  unit: 'kg' | 'lb' = 'kg',
+) {
+  const unitLabel = translate(lang, `unit.${unit}`);
+  const t: Translate = (key, params) =>
+    translate(lang, key, { unit: unitLabel, ...params });
+  // Keep stored sets and comparisons in kg, including when switching mid-workout.
+  const weight = (kg: number) =>
+    Number((unit === 'kg' ? kg : kg / 0.45359237).toFixed(3));
+  const inputKg = (value: string) =>
+    unit === 'kg' || !value || value === '.'
+      ? value
+      : String(Number(value) * 0.45359237);
   const calendar = CALENDAR[lang];
 
   /** Built-in exercises have a translation by id; custom ones show as typed. */
@@ -76,14 +92,56 @@ export function createI18n(lang: Lang, isRTL: boolean) {
     (lang === 'ar' ? EXERCISE_NAMES_AR[exercise.id] : undefined) ??
     exercise.name;
 
+  const muscleName = (group: MuscleGroup) => t(`muscle.${group}`);
+  const targetName = (muscle: Muscle) => t(`target.${muscle}`);
+  const targetList = (muscles: Muscle[]) =>
+    muscles.map(targetName).join(lang === 'ar' ? '، ' : ', ');
+
+  // Reuse the collator and normalized labels as the user types. A new
+  // language or exercise object gets its own search terms.
+  const collator =
+    typeof Intl !== 'undefined' && Intl.Collator
+      ? new Intl.Collator(lang)
+      : null;
+  const searchTerms = new WeakMap<Exercise, string>();
+  const searchableText = (exercise: Exercise) => {
+    const cached = searchTerms.get(exercise);
+    if (cached !== undefined) return cached;
+    const labels = [
+      exercise.name,
+      exerciseName(exercise),
+      exercise.muscle,
+      muscleName(exercise.muscle),
+    ];
+    const targets = exerciseTargets(exercise);
+    if (targets) {
+      for (const m of [...targets.primary, ...targets.secondary]) {
+        labels.push(targetName(m), en[`target.${m}`]);
+      }
+    }
+    const text = normalizeSearch(labels.join('\n'));
+    searchTerms.set(exercise, text);
+    return text;
+  };
+
   return {
     lang,
     isRTL,
     t,
+    unitLabel,
+    weight,
+    inputKg,
 
     exerciseName,
-    /** Muscle groups are stored as English ids ("Chest"); this is the label. */
-    muscleName: (muscle: string) => t(`muscle.${muscle}` as MessageKey),
+    muscleName,
+    targetName,
+    targetList,
+    primaryTarget: (exercise: Exercise) => {
+      const targets = exerciseTargets(exercise);
+      return targets
+        ? targetList(targets.primary)
+        : muscleName(exercise.muscle);
+    },
 
     /** "Wed, Nov 12" / "الأربعاء، 12 نوفمبر" */
     formatDate: (ts: number) => {
@@ -110,9 +168,9 @@ export function createI18n(lang: Lang, isRTL: boolean) {
     },
     /** "1,440 kg", or tonnes for big totals. */
     formatKg: (kg: number) =>
-      kg >= 10000
+      unit === 'kg' && kg >= 10000
         ? `${(kg / 1000).toFixed(1)} ${t('unit.tonne')}`
-        : `${groupDigits(Math.round(kg))} ${t('unit.kg')}`,
+        : `${groupDigits(Math.round(weight(kg)))} ${unitLabel}`,
 
     greeting: (hour = new Date().getHours()) =>
       t(
@@ -133,15 +191,12 @@ export function createI18n(lang: Lang, isRTL: boolean) {
       ),
 
     /** Alphabetical order for the language (falls back to code-unit order). */
-    compare: (a: string, b: string) => a.localeCompare(b, lang),
-    /** Whether an exercise matches a search, by its shown or English name. */
-    matchesSearch: (exercise: Named, query: string) => {
+    compare: (a: string, b: string) =>
+      collator ? collator.compare(a, b) : a.localeCompare(b, lang),
+    /** Match exercise names and both kinds of targets in English or the UI language. */
+    matchesSearch: (exercise: Exercise, query: string) => {
       const q = normalizeSearch(query);
-      return (
-        !q ||
-        normalizeSearch(exerciseName(exercise)).includes(q) ||
-        normalizeSearch(exercise.name).includes(q)
-      );
+      return !q || searchableText(exercise).includes(q);
     },
 
     /** Keeps a sign/number token in reading order inside right-to-left text. */

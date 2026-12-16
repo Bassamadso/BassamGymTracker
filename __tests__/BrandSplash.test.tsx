@@ -13,6 +13,24 @@ const advance = (ms: number) =>
     jest.advanceTimersByTime(ms);
   });
 
+test('returning users skip the intro but wait for loaded data', async () => {
+  const onFinish = jest.fn();
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    r = ReactTestRenderer.create(
+      <BrandSplash ready={false} returning onFinish={onFinish} />,
+    );
+  });
+  await advance(400);
+  expect(onFinish).not.toHaveBeenCalled();
+  await ReactTestRenderer.act(async () => {
+    r.update(<BrandSplash ready returning onFinish={onFinish} />);
+  });
+  await advance(400);
+  expect(onFinish).toHaveBeenCalledTimes(1);
+  await ReactTestRenderer.act(async () => r.unmount());
+});
+
 test('finishes when data is ready before the intro has played', async () => {
   const onFinish = jest.fn();
   let r!: ReactTestRenderer.ReactTestRenderer;

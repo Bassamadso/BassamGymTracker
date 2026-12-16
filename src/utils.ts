@@ -1,5 +1,13 @@
 import { Workout, WorkoutSet } from './types';
 
+export function dateKey(ts: number) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+    2,
+    '0',
+  )}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export const uid = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
@@ -29,6 +37,24 @@ export const workoutVolume = (w: Workout) =>
 export const completedSets = (w: Workout) =>
   w.exercises.reduce((n, ex) => n + ex.sets.filter(s => s.done).length, 0);
 
+export const totalSets = (w: Workout) =>
+  w.exercises.reduce((n, ex) => n + ex.sets.length, 0);
+
+export function completedExercises(workout: Workout) {
+  return workout.exercises
+    .map(e => ({ ...e, sets: e.sets.filter(s => s.done) }))
+    .filter(e => e.sets.length > 0);
+}
+
+/** Preview and persistence must count exactly the same sets. */
+export function finishedWorkout(active: Workout, finishedAt: number): Workout {
+  return {
+    ...active,
+    finishedAt,
+    exercises: completedExercises(active),
+  };
+}
+
 export const formatTimer = (ms: number) => {
   const total = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(total / 3600);
@@ -46,7 +72,39 @@ export const startOfWeek = (ts: number) => {
   return d.getTime();
 };
 
-export const DAY_MS = 24 * 60 * 60 * 1000;
+export function weeklyTotals(history: Workout[], now: number) {
+  const monday = new Date(startOfWeek(now));
+  monday.setDate(monday.getDate() - 7 * 7);
+  const weeks = Array.from({ length: 8 }, () => {
+    const start = monday.getTime();
+    monday.setDate(monday.getDate() + 7);
+    return { start, volume: 0, sets: 0, workouts: 0 };
+  });
+  for (const workout of history) {
+    if (workout.startedAt < weeks[0].start || workout.startedAt > now) continue;
+    const start = startOfWeek(workout.startedAt);
+    const week = weeks.find(w => w.start === start);
+    if (week) {
+      week.volume += workoutVolume(workout);
+      week.sets += completedSets(workout);
+      week.workouts++;
+    }
+  }
+  return weeks;
+}
+
+/** Consecutive weeks with at least one session. The current week is still open. */
+export function weeklyStreak(history: Workout[], now: number) {
+  const weeks = new Set(history.map(w => startOfWeek(w.startedAt)));
+  const monday = new Date(startOfWeek(now));
+  if (!weeks.has(monday.getTime())) monday.setDate(monday.getDate() - 7);
+  let count = 0;
+  while (weeks.has(monday.getTime())) {
+    count++;
+    monday.setDate(monday.getDate() - 7);
+  }
+  return count;
+}
 
 /** Estimated one-rep max (Epley). */
 export const e1rm = (weight: number, reps: number) =>
@@ -79,7 +137,7 @@ export const sanitizeReps = (t: string) => toAsciiDigits(t).replace(/\D/g, '');
 export const sanitizeRepRange = (t: string) =>
   toAsciiDigits(t).replace(/[^\d-]/g, '');
 
-const topWeight = (sets: WorkoutSet[]) =>
+export const topWeight = (sets: WorkoutSet[]) =>
   Math.max(0, ...sets.map(s => parseFloat(s.weight) || 0));
 
 /**

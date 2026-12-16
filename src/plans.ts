@@ -175,6 +175,20 @@ export function buildPlan(
   }));
 }
 
+/** Allow 45 seconds per set and a minute to switch stations. Round to five minutes. */
+export function estimatedMinutes(
+  routine: Routine | Workout,
+  restSeconds: number,
+) {
+  const sets = routine.exercises.reduce(
+    (sum, e) => sum + (typeof e.sets === 'number' ? e.sets : e.sets.length),
+    0,
+  );
+  const seconds =
+    sets * 45 + (sets - 1) * restSeconds + (routine.exercises.length - 1) * 60;
+  return sets ? Math.max(5, Math.round(seconds / 300) * 5) : 0;
+}
+
 /** The routine that follows the most recently trained one. */
 export function nextRoutine(routines: Routine[], history: Workout[]) {
   if (routines.length === 0) return undefined;

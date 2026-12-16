@@ -1,20 +1,28 @@
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
+  Keyboard,
   Modal,
   Pressable,
   ScrollView,
   SectionList,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BarChart } from '../components/BarChart';
+import { TrendChart } from '../components/TrendChart';
+import { ExerciseDemo } from '../components/ExerciseDemo';
 import { ExerciseForm } from '../components/ExerciseForm';
+import { useExerciseFilters } from '../components/ExerciseFilters';
 import { ExerciseIcon } from '../components/ExerciseIcon';
+import { ExerciseSearch } from '../components/ExerciseSearch';
+import { Icon } from '../components/Icon';
+import { ExerciseMuscles } from '../components/MuscleMap';
+import { MusclePicker } from '../components/MusclePicker';
 import { Text } from '../components/Text';
 import { Button, Card, Empty, Header, StatTile } from '../components/ui';
+import type { Muscle } from '../exerciseCatalog';
+import { equipmentFor, exerciseTargets } from '../exerciseData';
 import { useI18n } from '../i18n';
 import { useStore } from '../store';
 import { colors, spacing, type } from '../theme';
@@ -47,23 +55,35 @@ function sessionsFor(history: Workout[], exerciseId: string): Session[] {
   return out.reverse();
 }
 
-export function ExercisesScreen() {
+export function ExercisesScreen({ onTrain }: { onTrain: () => void }) {
   const { state, dispatch } = useStore();
-  const { t, exerciseName, muscleName, matchesSearch, compare } = useI18n();
+  const { t, exerciseName, muscleName, primaryTarget, targetName, weight } =
+    useI18n();
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Exercise | null>(null);
+  const [pickingMuscle, setPickingMuscle] = useState(false);
+  const [muscle, setMuscle] = useState<Muscle | null>(null);
+  const { controls, matches, scope, reset } = useExerciseFilters(query);
 
-  const sections = useMemo(
-    () =>
-      MUSCLE_GROUPS.map(m => ({
-        title: muscleName(m),
-        data: state.exercises
-          .filter(e => !e.archived && e.muscle === m && matchesSearch(e, query))
-          .sort((a, b) => compare(exerciseName(a), exerciseName(b))),
-      })).filter(s => s.data.length > 0),
-    [state.exercises, query, muscleName, matchesSearch, compare, exerciseName],
-  );
+  const sections = useMemo(() => {
+    if (!muscle && scope)
+      return matches.length
+        ? [{ title: t(`discovery.${scope}`), data: matches }]
+        : [];
+    const groups = muscle
+      ? (['primary', 'secondary'] as const).map(role => ({
+          title: t(`targets.${role}`),
+          data: matches.filter(e =>
+            exerciseTargets(e)?.[role].includes(muscle),
+          ),
+        }))
+      : MUSCLE_GROUPS.map(m => ({
+          title: muscleName(m),
+          data: matches.filter(e => e.muscle === m),
+        }));
+    return groups.filter(s => s.data.length > 0);
+  }, [matches, scope, muscle, muscleName, t]);
 
   const summary = useMemo(() => {
     const map: Record<string, { top: number; sessions: number }> = {};
@@ -93,48 +113,78 @@ export function ExercisesScreen() {
       ],
     );
 
+  if (creating) {
+    return (
+      <ExerciseForm
+        onCancel={() => setCreating(false)}
+        onCreated={e => {
+          setCreating(false);
+          setMuscle(null);
+          reset();
+          setQuery(e.name);
+        }}
+      />
+    );
+  }
+
   return (
     <View style={styles.root}>
+      <Header
+        kicker={t('count.movement', {
+          count: sections.reduce(
+            (sum, section) => sum + section.data.length,
+            0,
+          ),
+        })}
+        title={t('library.title')}
+        right={
+          <Button
+            title={t('library.new')}
+            icon="plus"
+            onPress={() => {
+              Keyboard.dismiss();
+              setCreating(true);
+            }}
+          />
+        }
+      />
+      <View style={styles.pad}>
+        <View style={styles.searchRow}>
+          <View style={styles.flex}>
+            <ExerciseSearch query={query} onChange={setQuery} />
+          </View>
+          <Button
+            title={t('targets.filter')}
+            icon="filter"
+            style={styles.filterButton}
+            variant="secondary"
+            onPress={() => {
+              Keyboard.dismiss();
+              setPickingMuscle(true);
+            }}
+          />
+        </View>
+        {controls}
+        {muscle ? (
+          <Pressable
+            style={styles.filter}
+            accessibilityRole="button"
+            accessibilityLabel={t('targets.clear')}
+            onPress={() => setMuscle(null)}
+          >
+            <Text style={styles.target}>{targetName(muscle)}</Text>
+            <Icon name="close" size={16} color={colors.accent} />
+          </Pressable>
+        ) : null}
+      </View>
       <SectionList
+        key={muscle ?? 'all'}
         sections={sections}
         keyExtractor={e => e.id}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         stickySectionHeadersEnabled={false}
-        ListHeaderComponent={
-          <>
-            <Header
-              kicker={t('count.movement', {
-                count: state.exercises.filter(e => !e.archived).length,
-              })}
-              title={t('library.title')}
-              right={
-                !creating ? (
-                  <Button
-                    title={t('library.new')}
-                    variant="secondary"
-                    onPress={() => setCreating(true)}
-                  />
-                ) : undefined
-              }
-            />
-            <View style={styles.pad}>
-              {creating ? (
-                <ExerciseForm
-                  onCancel={() => setCreating(false)}
-                  onCreated={() => setCreating(false)}
-                />
-              ) : null}
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder={t('library.search')}
-                placeholderTextColor={colors.muted}
-                style={styles.search}
-              />
-            </View>
-          </>
-        }
         renderSectionHeader={({ section }) => (
           <Text style={[type.kicker, styles.section]}>{section.title}</Text>
         )}
@@ -142,7 +192,11 @@ export function ExercisesScreen() {
           const s = summary[item.id];
           return (
             <Pressable
-              onPress={() => setOpen(item)}
+              accessibilityRole="button"
+              onPress={() => {
+                Keyboard.dismiss();
+                setOpen(item);
+              }}
               onLongPress={() => confirmDelete(item)}
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >
@@ -150,6 +204,8 @@ export function ExercisesScreen() {
               <View style={styles.flex}>
                 <Text style={styles.name}>{exerciseName(item)}</Text>
                 <Text style={styles.meta}>
+                  <Text style={styles.target}>{primaryTarget(item)}</Text>
+                  {' · '}
                   {s
                     ? t('count.session', { count: s.sessions })
                     : t('library.notLogged')}
@@ -157,21 +213,42 @@ export function ExercisesScreen() {
               </View>
               {s && s.top > 0 ? (
                 <View style={styles.best}>
-                  <Text style={styles.bestValue}>{s.top}</Text>
+                  <Text style={styles.bestValue}>{weight(s.top)}</Text>
                   <Text style={styles.bestUnit}>{t('library.bestUnit')}</Text>
                 </View>
               ) : null}
-              {/* › is bidi-mirrored, so the platform already points it forward in RTL */}
-              <Text style={styles.chev}>›</Text>
+              <Icon
+                name={state.favorites.includes(item.id) ? 'star' : 'next'}
+                size={17}
+                color={
+                  state.favorites.includes(item.id) ? colors.gold : colors.muted
+                }
+              />
             </Pressable>
           );
         }}
         ListFooterComponent={
-          <Text style={styles.hint}>{t('library.hint')}</Text>
+          <Text style={styles.hint}>
+            {t(sections.length ? 'library.hint' : 'library.noMatches')}
+          </Text>
         }
       />
+      {pickingMuscle ? (
+        <MusclePicker
+          initial={muscle}
+          onClose={() => setPickingMuscle(false)}
+          onPick={m => {
+            setMuscle(m);
+            setPickingMuscle(false);
+          }}
+        />
+      ) : null}
       {open ? (
-        <ExerciseDetail exercise={open} onClose={() => setOpen(null)} />
+        <ExerciseDetail
+          exercise={open}
+          onClose={() => setOpen(null)}
+          onTrain={onTrain}
+        />
       ) : null}
     </View>
   );
@@ -180,12 +257,17 @@ export function ExercisesScreen() {
 function ExerciseDetail({
   exercise,
   onClose,
+  onTrain,
 }: {
   exercise: Exercise;
   onClose: () => void;
+  onTrain: () => void;
 }) {
-  const { state } = useStore();
-  const { t, exerciseName, muscleName, formatDate, formatDateShort, ltr } =
+  const { state, dispatch } = useStore();
+  const favorite = state.favorites.includes(exercise.id);
+  const equipment = equipmentFor(exercise);
+  const added = state.active?.exercises.some(e => e.exerciseId === exercise.id);
+  const { t, exerciseName, muscleName, formatDate, ltr, weight, unitLabel } =
     useI18n();
   const sessions = useMemo(
     () => sessionsFor(state.history, exercise.id),
@@ -200,21 +282,46 @@ function ExerciseDetail({
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={styles.root}>
-        <Header
-          kicker={muscleName(exercise.muscle)}
-          title={exerciseName(exercise)}
-          right={
-            <Button
-              title={t('common.close')}
-              variant="ghost"
-              onPress={onClose}
-            />
-          }
-        />
+        <View style={styles.detailBar}>
+          <Text style={type.kicker}>{muscleName(exercise.muscle)}</Text>
+          <Button title={t('common.close')} variant="ghost" onPress={onClose} />
+        </View>
         <ScrollView contentContainerStyle={[styles.pad, styles.list]}>
           <View style={styles.hero}>
-            <ExerciseIcon exercise={exercise} size={140} />
+            <ExerciseDemo exercise={exercise} />
+            <Text style={styles.detailName} accessibilityRole="header">
+              {exerciseName(exercise)}
+            </Text>
+            {equipment ? (
+              <Text style={styles.target}>{t(`equipment.${equipment}`)}</Text>
+            ) : null}
+            <Button
+              icon="star"
+              variant="secondary"
+              title={t(
+                favorite ? 'discovery.unfavorite' : 'discovery.favorite',
+              )}
+              onPress={() =>
+                dispatch({ type: 'toggleFavorite', id: exercise.id })
+              }
+            />
+            {state.active ? (
+              <Button
+                icon={added ? 'check' : 'plus'}
+                disabled={added}
+                title={t(added ? 'picker.alreadyAdded' : 'discovery.add')}
+                onPress={() => {
+                  dispatch({
+                    type: 'addToWorkout',
+                    exerciseIds: [exercise.id],
+                  });
+                  onClose();
+                  onTrain();
+                }}
+              />
+            ) : null}
           </View>
+          <ExerciseMuscles exercise={exercise} />
           {sessions.length === 0 ? (
             <Empty
               title={t('library.noDataTitle')}
@@ -225,27 +332,31 @@ function ExerciseDetail({
               <View style={styles.tiles}>
                 <StatTile
                   label={t('library.best')}
-                  value={`${best}`}
-                  unit={t('unit.kg')}
+                  value={`${weight(best)}`}
+                  unit={unitLabel}
                 />
                 <StatTile
                   label={t('library.e1rm')}
-                  value={`${Math.round(best1rm)}`}
-                  unit={t('unit.kg')}
+                  value={`${Math.round(weight(best1rm))}`}
+                  unit={unitLabel}
                 />
                 <StatTile
                   label={t('library.progress')}
-                  value={ltr(`${gain >= 0 ? '+' : ''}${gain}`)}
-                  unit={t('unit.kg')}
+                  value={ltr(`${gain >= 0 ? '+' : ''}${weight(gain)}`)}
+                  unit={unitLabel}
                 />
               </View>
               <Card>
                 <Text style={[type.kicker, { marginBottom: spacing(4) }]}>
                   {t('library.topWeight')}
                 </Text>
-                <BarChart
-                  values={recent.map(s => s.top)}
-                  labels={recent.map(s => formatDateShort(s.date))}
+                <TrendChart
+                  metric={t('history.top')}
+                  readings={recent.map(s => ({
+                    date: s.date,
+                    value: s.top,
+                    display: `${weight(s.top)} ${unitLabel}`,
+                  }))}
                 />
               </Card>
               <Text style={[type.kicker, styles.section]}>
@@ -259,12 +370,14 @@ function ExerciseDetail({
                     <View style={styles.sessionHead}>
                       <Text style={styles.name}>{formatDate(s.date)}</Text>
                       <Text style={styles.meta}>
-                        {t('library.top', { weight: s.top })}
+                        {t('library.top', { weight: weight(s.top) })}
                       </Text>
                     </View>
                     <Text style={styles.sessionSets}>
                       {s.sets
-                        .map(x => ltr(`${x.weight || 0}×${x.reps || 0}`))
+                        .map(x =>
+                          ltr(`${weight(Number(x.weight))}×${x.reps || 0}`),
+                        )
                         .join('   ')}
                     </Text>
                   </Card>
@@ -282,15 +395,19 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   list: { paddingBottom: spacing(10) },
   pad: { paddingHorizontal: spacing(4) },
-  search: {
-    backgroundColor: colors.card,
-    color: colors.text,
-    borderRadius: 14,
-    paddingHorizontal: spacing(4),
-    paddingVertical: spacing(3),
-    fontSize: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+  searchRow: { flexDirection: 'row', gap: spacing(2) },
+  filterButton: { paddingHorizontal: 12 },
+  filter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing(3),
+    paddingVertical: spacing(2.5),
+    backgroundColor: colors.accentSoft,
+    marginTop: spacing(3),
+    borderRadius: 20,
   },
   section: {
     marginTop: spacing(5),
@@ -303,13 +420,14 @@ const styles = StyleSheet.create({
     gap: spacing(3),
     backgroundColor: colors.card,
     borderRadius: 16,
-    padding: spacing(4),
+    padding: spacing(3),
     marginBottom: spacing(2),
     marginHorizontal: spacing(4),
   },
   pressed: { opacity: 0.7 },
   name: { color: colors.text, fontSize: 16, fontWeight: '700' },
   meta: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  target: { color: colors.accent, fontWeight: '600' },
   best: { alignItems: 'flex-end' },
   bestValue: { color: colors.accent, fontSize: 18, fontWeight: '900' },
   bestUnit: {
@@ -318,14 +436,27 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1,
   },
-  chev: { color: colors.muted, fontSize: 22 },
   hint: {
     color: colors.muted,
     fontSize: 12,
     textAlign: 'center',
     marginTop: spacing(4),
   },
-  hero: { alignItems: 'center', marginBottom: spacing(4) },
+  detailBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingStart: spacing(5),
+    paddingEnd: spacing(1),
+    paddingVertical: spacing(2),
+  },
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing(4),
+    marginBottom: spacing(5),
+  },
+  detailName: { ...type.display, fontSize: 23, flex: 1 },
   tiles: { flexDirection: 'row', gap: spacing(2.5), marginBottom: spacing(3) },
   sessionHead: { flexDirection: 'row', justifyContent: 'space-between' },
   sessionSets: {
