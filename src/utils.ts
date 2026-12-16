@@ -1,5 +1,10 @@
 import { Workout, WorkoutSet } from './types';
 
+export function isValidSetWeight(value: string) {
+  const weight = Number(value);
+  return Number.isFinite(weight) && weight > 0;
+}
+
 export function dateKey(ts: number) {
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(

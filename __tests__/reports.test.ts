@@ -108,3 +108,20 @@ test('Arabic PDF uses localized exercise names and pounds without interpreting u
   expect(html).toContain('<bdi>10</bdi>');
   expect(html).not.toContain('4.5359237');
 });
+
+test.each(['en', 'ar'] as const)(
+  'embeds the app logo and name in every %s PDF report',
+  lang => {
+    for (const kind of ['all', 'workouts', 'body', 'plan'] as const) {
+      const html = reportHtml(
+        selectReport(state, kind, range),
+        createI18n(lang, lang === 'ar'),
+      );
+      const header = html.split('</header>')[0];
+      expect(header).toContain('<svg');
+      expect(header).toContain('<path');
+      expect(header).toContain('<strong>ADSO</strong>');
+      expect(header).toContain('GymTracker');
+    }
+  },
+);

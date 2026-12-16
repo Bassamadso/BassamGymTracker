@@ -17,7 +17,7 @@ import { topOfRange } from '../plans';
 import { bestWeightFor, lastSetsFor, useStore } from '../store';
 import { colors, type } from '../theme';
 import { WorkoutExercise, WorkoutSet } from '../types';
-import { sanitizeReps, sanitizeWeight } from '../utils';
+import { isValidSetWeight, sanitizeReps, sanitizeWeight } from '../utils';
 import { ExerciseDemo } from './ExerciseDemo';
 import { Icon } from './Icon';
 import { ExerciseMuscles } from './MuscleMap';
@@ -94,6 +94,7 @@ export function FocusedExercise({
     });
   };
   const submit = (value: WorkoutSet) => {
+    if (!value.done && state.rest) return;
     if (
       !(Number(value.reps) > 0) ||
       !Number.isSafeInteger(Number(value.reps))
@@ -101,8 +102,8 @@ export function FocusedExercise({
       Alert.alert(t('set.repsTitle'), t('set.repsBody'));
       return;
     }
-    if (!Number.isFinite(Number(value.weight))) {
-      Alert.alert(t('set.weightError'));
+    if (!isValidSetWeight(value.weight)) {
+      Alert.alert(t('set.positiveWeight'));
       return;
     }
     if (value.done) {
@@ -246,6 +247,7 @@ export function FocusedExercise({
           />
           <Button
             title={t('set.log', { n: idx + 1 })}
+            disabled={!!state.rest}
             onPress={() => submit(set)}
             style={styles.log}
           />

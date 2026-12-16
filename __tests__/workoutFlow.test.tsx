@@ -236,6 +236,10 @@ describe('training flow', () => {
     await press('Barbell');
     await press('Bench Press');
     await press('Add to favorites');
+    expect(
+      ui.root.findByProps({ accessibilityLabel: 'Remove from favorites' }).props
+        .accessibilityState.selected,
+    ).toBe(true);
     await press('Close');
     await press('Favorites');
     await press('Bench Press');
@@ -289,6 +293,13 @@ describe('training flow', () => {
     expect(input('Set 2 weight in kilograms').props.value).toBe('62.5');
     expect(input('Set 2 reps').props.value).toBe('7');
     expect(page()).toContain('Skip');
+    expect(ui.root.findByProps({ title: 'Log set 2' }).props.disabled).toBe(
+      true,
+    );
+    await press('Skip');
+    expect(ui.root.findByProps({ title: 'Log set 2' }).props.disabled).toBe(
+      false,
+    );
     await press('Log set 2');
     expect(page()).toContain('Set 1 of 3');
     await press('History');
@@ -340,6 +351,48 @@ describe('training flow', () => {
     expect(page()).toContain('Set 2 of 2');
   });
 
+  test('rejects empty and zero weights when logging or correcting a set', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await start();
+    await press('START PUSH');
+    for (const weight of ['', '0', '٠٫٠']) {
+      await enter('Set 1 weight in kilograms', weight);
+      await press('Log set 1');
+      expect(alert).toHaveBeenLastCalledWith(
+        'Enter a weight greater than zero',
+      );
+      expect(page()).not.toContain('Skip');
+    }
+    await enter('Set 1 weight in kilograms', '2.5');
+    await press('Log set 1');
+    await press('All sets');
+    await press('Edit set 1');
+    await enter('Set 1 weight in kilograms', '0');
+    alert.mockClear();
+    await press('Save');
+    expect(alert).toHaveBeenCalledWith('Enter a weight greater than zero');
+    expect(page()).toContain('Save');
+  });
+
+  test('logging unlocks automatically when rest ends', async () => {
+    await start();
+    await press('START PUSH');
+    await press('Increase weight by 2.5 kg');
+    jest.useFakeTimers();
+    try {
+      await press('Log set 1');
+      const disabled = () =>
+        ui.root.findByProps({ title: 'Log set 2' }).props.disabled;
+      expect(disabled()).toBe(true);
+      await act(async () => {
+        jest.advanceTimersByTime(90000);
+      });
+      expect(disabled()).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('requires positive reps and at least one logged set', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     await start();
@@ -362,6 +415,7 @@ describe('training flow', () => {
     await AsyncStorage.setItem('gymtracker:lang', 'ar');
     await start();
     await press('ابدأ Push');
+    await enter('وزن المجموعة 1 بالكيلوجرام', '٦٠');
     await press('سجّل المجموعة 1');
     await press('إنهاء');
     expect(page()).toContain('ملخص التمرين');
@@ -383,6 +437,32 @@ test('one streak week per calendar week, with the current week still open', () =
 test('estimated duration responds to programmed sets and rest length', () => {
   expect(estimatedMinutes(routines[0], 90)).toBe(40);
   expect(estimatedMinutes(routines[0], 30)).toBe(25);
+});
+
+test('the store rejects invalid loads and repeated logs while resting', () => {
+  const state = reducer(
+    { ...initialState, routines },
+    { type: 'startRoutine', id: routines[0].id },
+  );
+  const exercise = state.active!.exercises[0];
+  const first = { workoutExerciseId: exercise.id, setId: exercise.sets[0].id };
+  const log = { type: 'logSet' as const, ...first };
+  const prepare = (weight: string) =>
+    reducer(state, {
+      type: 'updateSet',
+      ...first,
+      patch: { weight, reps: '6' },
+    });
+  for (const weight of ['', '0', '-1', 'Infinity', '.']) {
+    const invalid = prepare(weight);
+    expect(reducer(invalid, log)).toBe(invalid);
+  }
+  const resting = reducer(prepare('60'), log);
+  expect(resting.rest).toBeTruthy();
+  const next = { ...log, setId: exercise.sets[1].id };
+  expect(reducer(resting, next)).toBe(resting);
+  const ready = reducer(resting, { type: 'stopRest' });
+  expect(reducer(ready, next).active!.exercises[0].sets[1].done).toBe(true);
 });
 
 test('history and pre-entered values take priority over copied sets', () => {

@@ -283,28 +283,54 @@ function ExerciseDetail({
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={styles.root}>
         <View style={styles.detailBar}>
-          <Text style={type.kicker}>{muscleName(exercise.muscle)}</Text>
+          <Text style={[type.kicker, styles.flex]}>
+            {muscleName(exercise.muscle)}
+          </Text>
           <Button title={t('common.close')} variant="ghost" onPress={onClose} />
         </View>
-        <ScrollView contentContainerStyle={[styles.pad, styles.list]}>
+        <ScrollView
+          contentContainerStyle={[styles.pad, styles.list, styles.details]}
+        >
           <View style={styles.hero}>
-            <ExerciseDemo exercise={exercise} />
-            <Text style={styles.detailName} accessibilityRole="header">
-              {exerciseName(exercise)}
-            </Text>
-            {equipment ? (
-              <Text style={styles.target}>{t(`equipment.${equipment}`)}</Text>
-            ) : null}
-            <Button
-              icon="star"
-              variant="secondary"
-              title={t(
-                favorite ? 'discovery.unfavorite' : 'discovery.favorite',
-              )}
-              onPress={() =>
-                dispatch({ type: 'toggleFavorite', id: exercise.id })
-              }
-            />
+            <View style={styles.titleRow}>
+              <View style={styles.flex}>
+                <Text style={styles.detailName} accessibilityRole="header">
+                  {exerciseName(exercise)}
+                </Text>
+                {equipment ? (
+                  <View style={styles.equipment}>
+                    <Icon name="train" color={colors.accent} size={16} />
+                    <Text style={[styles.target, styles.flex]}>
+                      {t(`equipment.${equipment}`)}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t(
+                  favorite ? 'discovery.unfavorite' : 'discovery.favorite',
+                )}
+                accessibilityState={{ selected: favorite }}
+                style={({ pressed }) => [
+                  styles.favorite,
+                  favorite && styles.saved,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() =>
+                  dispatch({ type: 'toggleFavorite', id: exercise.id })
+                }
+              >
+                <Icon
+                  name="star"
+                  size={22}
+                  color={favorite ? colors.gold : colors.text}
+                />
+              </Pressable>
+            </View>
+            <View style={styles.preview}>
+              <ExerciseDemo exercise={exercise} />
+            </View>
             {state.active ? (
               <Button
                 icon={added ? 'check' : 'plus'}
@@ -450,13 +476,26 @@ const styles = StyleSheet.create({
     paddingEnd: spacing(1),
     paddingVertical: spacing(2),
   },
-  hero: {
+  details: { width: '100%', maxWidth: 640, alignSelf: 'center' },
+  hero: { gap: spacing(4), marginBottom: spacing(4) },
+  titleRow: { flexDirection: 'row', gap: spacing(3) },
+  detailName: { ...type.display, fontSize: 28 },
+  equipment: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing(4),
-    marginBottom: spacing(5),
+    gap: spacing(1.5),
+    marginTop: spacing(2),
   },
-  detailName: { ...type.display, fontSize: 23, flex: 1 },
+  favorite: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.cardAlt,
+  },
+  saved: { backgroundColor: colors.goldSoft },
+  preview: { alignItems: 'center' },
   tiles: { flexDirection: 'row', gap: spacing(2.5), marginBottom: spacing(3) },
   sessionHead: { flexDirection: 'row', justifyContent: 'space-between' },
   sessionSets: {

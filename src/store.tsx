@@ -15,7 +15,7 @@ import { exerciseNameKey } from './exerciseData';
 import { bottomOfRange } from './plans';
 import { DataStore, Persisted } from './storage';
 import { Exercise, MuscleGroup, Routine, Workout, WorkoutSet } from './types';
-import { finishedWorkout, uid } from './utils';
+import { finishedWorkout, isValidSetWeight, uid } from './utils';
 
 /** Where the app saved everything before SQLite; now only read once to import. */
 const LEGACY_STORAGE_KEY = 'gymtracker:v1';
@@ -317,18 +317,19 @@ export function reducer(state: State, action: Action): State {
       const set = exercise.sets[index];
       if (!set) return state;
       const logging = action.type === 'logSet';
+      if (logging && set.done) return state;
+      const patch = logging ? { done: true } : action.patch;
+      const edited = { ...set, ...patch };
       if (
-        logging &&
-        (set.done ||
-          !Number.isSafeInteger(Number(set.reps)) ||
-          Number(set.reps) <= 0 ||
-          !Number.isFinite(Number(set.weight)))
+        edited.done &&
+        ((!set.done && state.rest && state.rest.endsAt > Date.now()) ||
+          !Number.isSafeInteger(Number(edited.reps)) ||
+          Number(edited.reps) <= 0 ||
+          !isValidSetWeight(edited.weight))
       ) {
         return state;
       }
       const sets = [...exercise.sets];
-      const patch = logging ? { done: true } : action.patch;
-      const edited = { ...set, ...patch };
       delete edited.followPrevious;
       sets[index] = edited;
       const next = sets[index + 1];

@@ -299,6 +299,7 @@ export const en = {
   'set.previous': 'Previous {line}',
   'set.last': 'Last set {line}',
   'set.weightError': 'Enter a valid weight',
+  'set.positiveWeight': 'Enter a weight greater than zero',
   'set.colSet': 'SET',
   'set.colPrev': 'PREVIOUS',
   'set.add': 'Add set',

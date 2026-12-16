@@ -49,7 +49,7 @@ function DemoPlayer({
   hidden?: boolean;
 }) {
   const { t } = useI18n();
-  const { width, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
   const [active, setActive] = useState(AppState.currentState !== 'background');
   const [playing, setPlaying] = useState<boolean>();
   const [gifFailed, setGifFailed] = useState(false);
@@ -60,6 +60,7 @@ function DemoPlayer({
   const asset = demo ? Image.resolveAssetSource(demo.gif) : undefined;
   const aspectRatio =
     asset?.width && asset.height ? asset.width / asset.height : 1.32;
+  const previewRatio = demo ? Math.max(1.2, aspectRatio) : 1.5;
   const ready = !!demo || (first === 'ready' && second === 'ready');
   const running = playing && ready && active && !hidden;
 
@@ -99,11 +100,8 @@ function DemoPlayer({
       style={[
         styles.player,
         onEnlarge
-          ? {
-              width: Math.min(width * 0.39, 170),
-              aspectRatio: Math.max(1.2, aspectRatio),
-            }
-          : [styles.wide, { aspectRatio, maxHeight: height * 0.62 }],
+          ? [styles.previewSize, { aspectRatio: previewRatio }]
+          : { aspectRatio, maxHeight: height * 0.62 },
       ]}
     >
       {demo ? (
@@ -264,9 +262,10 @@ export function ExerciseDemo({
 }
 
 const styles = StyleSheet.create({
-  wide: { width: '100%' },
+  previewSize: { maxHeight: 340 },
   frame: { position: 'absolute', width: '100%', height: '100%' },
   player: {
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.card,

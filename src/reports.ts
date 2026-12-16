@@ -1,5 +1,6 @@
 import { utils, write } from '@e965/xlsx';
 import type { I18n } from './i18n/core';
+import { reportLogo } from './reportLogo';
 import type { State } from './store';
 import { completedExercises, dateKey, workoutVolume } from './utils';
 
@@ -253,16 +254,18 @@ export function reportHtml(
   <head><meta charset="utf-8"><style>
     @page { margin: 14mm } * { -webkit-print-color-adjust: exact; }
     body { font: 14px sans-serif; color: #17181b; margin: 20px; overflow-wrap: anywhere }
-    header { background: #17181b; color: white; padding: 26px; border-radius: 14px; border-bottom: 6px solid #c6ff3d }
-    strong { color: #c6ff3d; letter-spacing: 3px } h1 { margin: 14px 0 6px; font-size: 32px }
+    header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; break-inside: avoid; background: #17181b; color: white; padding: 22px 26px; border-radius: 14px; border-bottom: 5px solid #c6ff3d }
+    .brand { display: flex; align-items: center; gap: 12px; color: #d7d9de; font-size: 13px }
+    .brand svg { width: 64px; height: 64px }
+    .brand strong { display: block; color: #c6ff3d; letter-spacing: 3px; font-size: 24px }
+    h1 { margin: 0 0 6px; font-size: 26px }
     h2,h3 { break-after: avoid; page-break-after: avoid } h2 { background: #c6ff3d; padding: 12px; border-radius: 8px; font-size: 18px }
     table { width: 100%; border-collapse: collapse; margin-bottom: 22px }
     th,td { text-align: start; padding: 9px } th { background: #27292d; color: white }
     tr:nth-child(even) { background: #f0f3ed } tr { page-break-inside: avoid }
-  </style></head><body><header><strong>GYMTRACKER</strong><h1>${t(
-    'export.report',
-  )}</h1>
-  ${
-    workouts.length || weights.length ? period : t('plan.weekly')
-  }</header>${sections.join('')}</body></html>`;
+  </style></head><body><header>
+    <div><h1>${t('export.report')}</h1>
+    ${workouts.length || weights.length ? period : t('plan.weekly')}</div>
+    <div class="brand" dir="ltr">${reportLogo}<div><strong>ADSO</strong>GymTracker</div></div>
+  </header>${sections.join('')}</body></html>`;
 }

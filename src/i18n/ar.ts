@@ -349,6 +349,7 @@ export const ar: Record<MessageKey, Message> = {
   'set.previous': 'السابق {line}',
   'set.last': 'آخر مجموعة {line}',
   'set.weightError': 'أدخل وزنًا صحيحًا',
+  'set.positiveWeight': 'أدخل وزنًا أكبر من صفر',
   'set.colSet': 'رقم',
   'set.colPrev': 'السابق',
   'set.add': 'أضف مجموعة',
