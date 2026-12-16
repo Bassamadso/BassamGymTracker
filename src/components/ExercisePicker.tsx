@@ -1,11 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
+import {
+  FlatList,
+  Keyboard,
+  Modal,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useI18n } from '../i18n';
 import { equipmentFor, isAlternative } from '../exerciseData';
 import { colors, spacing } from '../theme';
 import { Exercise, MUSCLE_GROUPS, MuscleGroup } from '../types';
 import { useExerciseFilters } from './ExerciseFilters';
+import { ExerciseDetail } from './ExerciseDetail';
 import { ExerciseForm } from './ExerciseForm';
 import { ExerciseIcon } from './ExerciseIcon';
 import { ExerciseSearch } from './ExerciseSearch';
@@ -32,6 +40,7 @@ export function ExercisePicker({
   const [query, setQuery] = useState('');
   const [muscle, setMuscle] = useState<MuscleGroup | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  const [preview, setPreview] = useState<Exercise | null>(null);
   const [creating, setCreating] = useState(false);
   const { controls, matches, reset } = useExerciseFilters(query);
 
@@ -165,10 +174,14 @@ export function ExercisePicker({
             const equipment = equipmentFor(item);
             return (
               <Pressable
-                onPress={() => toggle(item.id)}
-                disabled={added}
+                onPress={added ? undefined : () => toggle(item.id)}
+                onLongPress={() => {
+                  Keyboard.dismiss();
+                  setPreview(item);
+                }}
+                accessibilityHint={t('picker.previewHint')}
                 accessibilityRole="checkbox"
-                accessibilityState={{ checked: on || added, disabled: added }}
+                accessibilityState={{ checked: on || added }}
                 style={[styles.row, on && styles.rowOn, added && styles.added]}
               >
                 <ExerciseIcon exercise={item} size={48} />
@@ -189,6 +202,9 @@ export function ExercisePicker({
             );
           }}
         />
+        {preview ? (
+          <ExerciseDetail exercise={preview} onClose={() => setPreview(null)} />
+        ) : null}
       </SafeAreaView>
     </Modal>
   );

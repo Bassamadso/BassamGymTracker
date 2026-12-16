@@ -379,6 +379,7 @@ export const en = {
   'library.top': 'top {weight} {unit}',
 
   // Exercise picker and form
+  'picker.previewHint': 'Long press to view exercise details',
   'picker.title': 'Add Exercises',
   'picker.addCount': 'Add ({count})',
   'picker.all': 'All',

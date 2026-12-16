@@ -151,6 +151,27 @@ test('starting from Plan keeps the live session safe when revisiting Plan', asyn
   ).toBe('2.5');
 });
 
+test('long pressing a picker row previews library details without changing selection', async () => {
+  await render();
+  await tap('START WORKOUT');
+  await tap('Add exercises');
+  const row = () =>
+    r.root.findAll(
+      n => n.props.accessibilityRole === 'checkbox' && n.props.onLongPress,
+    )[0];
+  await ReactTestRenderer.act(async () => row().props.onLongPress());
+  expect(r.root.findByProps({ children: 'No sessions yet' })).toBeDefined();
+  expect(r.root.findAllByProps({ title: 'Add to workout' })).toHaveLength(0);
+  await tap('Close');
+  expect(row().props.accessibilityState.checked).toBe(false);
+  await ReactTestRenderer.act(async () => row().props.onPress());
+  await ReactTestRenderer.act(async () => row().props.onLongPress());
+  await tap('Close');
+  expect(row().props.accessibilityState.checked).toBe(true);
+  await tap('Add (1)');
+  expect(textOf(r)).toContain('Set 1 of 1');
+});
+
 test('creating a movement in the picker keeps it selected and clears conflicting filters', async () => {
   await render();
   await tap('START WORKOUT');

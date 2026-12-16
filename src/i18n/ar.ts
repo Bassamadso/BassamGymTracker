@@ -428,6 +428,7 @@ export const ar: Record<MessageKey, Message> = {
   'library.top': 'الأعلى {weight} {unit}',
 
   // Exercise picker and form
+  'picker.previewHint': 'اضغط مطوّلًا لعرض تفاصيل التمرين',
   'picker.title': 'إضافة تمارين',
   'picker.addCount': 'إضافة ({count})',
   'picker.all': 'الكل',
