@@ -1,21 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Vibration, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useI18n } from '../i18n';
 import { colors, spacing } from '../theme';
 import { formatTimer } from '../utils';
 import { Text } from './Text';
 
-/** Dedicated countdown shown between sets. Vibrates when time is up. */
+/** Report a fresh expiry separately from a skip or a stale saved timer. */
 export function RestTimer({
+  children,
   endsAt,
   total,
   onChange,
   onDone,
 }: {
+  children: React.ReactNode;
   endsAt: number;
   total: number;
   onChange: (endsAt: number) => void;
-  onDone: () => void;
+  onDone: (elapsed: boolean) => void;
 }) {
   const { t, ltr } = useI18n();
   const [now, setNow] = useState(Date.now());
@@ -27,11 +29,7 @@ export function RestTimer({
   }, []);
 
   useEffect(() => {
-    if (left <= 0) {
-      // Don't buzz for a timer that ran out long ago (e.g. app was closed)
-      if (left > -5000) Vibration.vibrate([0, 250, 120, 250]);
-      onDone();
-    }
+    if (left <= 0) onDone(left > -5000);
   }, [left, onDone]);
 
   const progress = Math.max(0, Math.min(1, left / (total * 1000)));
@@ -39,6 +37,7 @@ export function RestTimer({
   return (
     <View style={styles.wrap}>
       <View style={[styles.fill, { width: `${progress * 100}%` }]} />
+      {children}
       <View style={styles.row}>
         <Pressable
           accessibilityRole="button"
@@ -63,7 +62,7 @@ export function RestTimer({
         <Pressable
           accessibilityRole="button"
           style={styles.skip}
-          onPress={onDone}
+          onPress={() => onDone(false)}
         >
           <Text style={styles.skipText}>{t('rest.skip')}</Text>
         </Pressable>

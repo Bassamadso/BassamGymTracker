@@ -1,3 +1,5 @@
 <resources>
-    <string name="app_name">GymTracker</string>
+    <string name="app_name" translatable="false">GymTracker</string>
+    <string name="workout_timer">Workout timer</string>
+    <string name="rest_alerts">Rest alerts</string>
 </resources>

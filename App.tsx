@@ -4,13 +4,24 @@
  * @format
  */
 
-import React, { useCallback, useState } from 'react';
-import { Pressable, StatusBar, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AppState,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Vibration,
+  View,
+} from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BrandSplash } from './src/components/BrandSplash';
 import { Icon, IconName } from './src/components/Icon';
 import { RestTimer } from './src/components/RestTimer';
 import { Text } from './src/components/Text';
+import {
+  WorkoutFeedback,
+  FeedbackEvent,
+} from './src/components/WorkoutFeedback';
 import { I18nProvider, useI18n } from './src/i18n';
 import type { MessageKey } from './src/i18n/en';
 import { ExercisesScreen } from './src/screens/ExercisesScreen';
@@ -20,6 +31,7 @@ import { PlanScreen } from './src/screens/PlanScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { WorkoutScreen } from './src/screens/WorkoutScreen';
 import { StoreProvider, useStore } from './src/store';
+import { useWorkoutTimer, workoutTimer } from './src/useWorkoutTimer';
 import { colors, spacing } from './src/theme';
 
 type Tab = 'workout' | 'plan' | 'history' | 'exercises' | 'settings';
@@ -88,14 +100,40 @@ function TabPanel({
 }
 
 function AppContent() {
+  const timer = useWorkoutTimer();
   const { state, dispatch } = useStore();
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('workout');
   const train = () => setTab('workout');
 
+  const [feedback, setFeedback] = useState<FeedbackEvent>();
+  const resting = !!state.rest;
+  const training = !!state.active;
+  useEffect(() => {
+    if (!feedback) return;
+    if (
+      (feedback === 'saved' && training) ||
+      (feedback === 'ready' && (!training || resting)) ||
+      ((feedback === 'record' || feedback === 'logged') && !resting)
+    ) {
+      setFeedback(undefined);
+      return;
+    }
+    const timeout = setTimeout(() => setFeedback(undefined), 3500);
+    return () => clearTimeout(timeout);
+  }, [feedback, resting, training]);
+
   const stopRest = useCallback(
-    () => dispatch({ type: 'stopRest' }),
-    [dispatch],
+    (elapsed: boolean) => {
+      dispatch({ type: 'stopRest' });
+      if (!elapsed || AppState.currentState === 'background') return;
+      // Android's alarm handles vibration even when React is suspended.
+      if (state.vibration && !workoutTimer?.setVibration) {
+        Vibration.vibrate([0, 250, 120, 250]);
+      }
+      setFeedback('ready');
+    },
+    [dispatch, state.vibration],
   );
 
   return (
@@ -103,7 +141,7 @@ function AppContent() {
       <View style={styles.root}>
         <TabPanel active={tab === 'workout'}>
           {state.active ? (
-            <WorkoutScreen key={state.active.id} />
+            <WorkoutScreen key={state.active.id} onFeedback={setFeedback} />
           ) : (
             <HomeScreen
               onOpenPlan={() => setTab('plan')}
@@ -143,7 +181,18 @@ function AppContent() {
             total={state.rest.total}
             onChange={endsAt => dispatch({ type: 'adjustRest', endsAt })}
             onDone={stopRest}
-          />
+          >
+            <WorkoutFeedback
+              event={
+                feedback === 'logged' || feedback === 'record'
+                  ? feedback
+                  : 'rest'
+              }
+              timer={timer}
+            />
+          </RestTimer>
+        ) : feedback === 'ready' || feedback === 'saved' ? (
+          <WorkoutFeedback event={feedback} timer={timer} />
         ) : null}
       </View>
       <View style={styles.tabBar} accessibilityRole="tablist">

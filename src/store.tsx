@@ -75,6 +75,7 @@ export interface State {
   history: Workout[]; // newest first
   weighIns: Record<string, number>; // local YYYY-MM-DD to kg
   active: Workout | null;
+  vibration: boolean;
   restSeconds: number; // default rest between sets
   unit: 'kg' | 'lb';
   favorites: string[];
@@ -113,6 +114,7 @@ type Action =
   | { type: 'discardWorkout' }
   | { type: 'deleteWorkout'; id: string }
   | { type: 'weighIn'; date: string; kg: number | null }
+  | { type: 'setVibration'; enabled: boolean }
   | { type: 'setRestSeconds'; seconds: number }
   | { type: 'startRest' }
   | { type: 'adjustRest'; endsAt: number }
@@ -129,6 +131,7 @@ export const initialState: State = {
   history: [],
   weighIns: {},
   active: null,
+  vibration: true,
   restSeconds: 90,
   unit: 'kg',
   favorites: [],
@@ -378,6 +381,9 @@ export function reducer(state: State, action: Action): State {
         ...state,
         history: state.history.filter(w => w.id !== action.id),
       };
+
+    case 'setVibration':
+      return { ...state, vibration: action.enabled };
 
     case 'setRestSeconds':
       return {

@@ -12,6 +12,12 @@
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
+		6029D5E0CB61490BBE42C4DA /* WorkoutWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A3BC349C63674A08A9E1B082 /* WorkoutWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		46F982D68ADC4914A779BAB1 /* WorkoutTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1DD53BF3BD649AA842F6BA4 /* WorkoutTimer.swift */; };
+		2540FD2326194F1EA307E5A1 /* WorkoutTimerBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = 2FFD146D60DE4EA1A39441E9 /* WorkoutTimerBridge.m */; };
+		92EF31B7271A4CA5AB83548F /* WorkoutWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F386EB2739645B48C545C94 /* WorkoutWidget.swift */; };
+		356EF9A84B234A7CB7EF6FC4 /* WorkoutAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C7C75E22763478B97BA57DB /* WorkoutAttributes.swift */; };
+		2EBDD651A03C456A9566F1DB /* WorkoutAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C7C75E22763478B97BA57DB /* WorkoutAttributes.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -26,6 +32,12 @@
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = GymTracker/SceneDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = GymTracker/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
+		A3BC349C63674A08A9E1B082 /* WorkoutWidget.appex */ = {isa = PBXFileReference; name = "WorkoutWidget.appex"; path = "WorkoutWidget.appex"; sourceTree = BUILT_PRODUCTS_DIR; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; };
+		E1DD53BF3BD649AA842F6BA4 /* WorkoutTimer.swift */ = {isa = PBXFileReference; name = "WorkoutTimer.swift"; path = "GymTracker/WorkoutTimer.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; includeInIndex = 0; };
+		2FFD146D60DE4EA1A39441E9 /* WorkoutTimerBridge.m */ = {isa = PBXFileReference; name = "WorkoutTimerBridge.m"; path = "GymTracker/WorkoutTimerBridge.m"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; includeInIndex = 0; };
+		A51A7767D6484B4A859FEAB4 /* Info.plist */ = {isa = PBXFileReference; name = "Info.plist"; path = "WorkoutWidget/Info.plist"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = text.plist.xml; includeInIndex = 0; };
+		3F386EB2739645B48C545C94 /* WorkoutWidget.swift */ = {isa = PBXFileReference; name = "WorkoutWidget.swift"; path = "WorkoutWidget/WorkoutWidget.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; includeInIndex = 0; };
+		7C7C75E22763478B97BA57DB /* WorkoutAttributes.swift */ = {isa = PBXFileReference; name = "WorkoutAttributes.swift"; path = "WorkoutWidget/WorkoutAttributes.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; includeInIndex = 0; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -34,6 +46,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				0C80B921A6F3F58F76C31292 /* libPods-GymTracker.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9B5021A6AA774B7D9BB454C4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -49,6 +68,8 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
+				E1DD53BF3BD649AA842F6BA4 /* WorkoutTimer.swift */,
+				2FFD146D60DE4EA1A39441E9 /* WorkoutTimerBridge.m */,
 			);
 			name = GymTracker;
 			sourceTree = "<group>";
@@ -77,6 +98,7 @@
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
 				BBD78D7AC51CEA395F1C20DB /* Pods */,
+				5AB3142620FC44209DAA86B1 /* WorkoutWidget */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -87,6 +109,7 @@
 			isa = PBXGroup;
 			children = (
 				13B07F961A680F5B00A75B9A /* GymTracker.app */,
+				A3BC349C63674A08A9E1B082 /* WorkoutWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -100,6 +123,16 @@
 			path = Pods;
 			sourceTree = "<group>";
 		};
+		5AB3142620FC44209DAA86B1 /* WorkoutWidget */ = {
+			isa = PBXGroup;
+			children = (
+				A51A7767D6484B4A859FEAB4 /* Info.plist */,
+				3F386EB2739645B48C545C94 /* WorkoutWidget.swift */,
+				7C7C75E22763478B97BA57DB /* WorkoutAttributes.swift */,
+			);
+			name = WorkoutWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -111,6 +144,7 @@
 				13B07F871A680F5B00A75B9A /* Sources */,
 				13B07F8C1A680F5B00A75B9A /* Frameworks */,
 				13B07F8E1A680F5B00A75B9A /* Resources */,
+				E4F3B52742BB44519AE5BB13 /* Embed App Extensions */,
 				00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */,
 				00EEFC60759A1932668264C0 /* [CP] Embed Pods Frameworks */,
 				E235C05ADACE081382539298 /* [CP] Copy Pods Resources */,
@@ -118,11 +152,29 @@
 			buildRules = (
 			);
 			dependencies = (
+				A5C0B74BEB33459EB6A1CC18 /* PBXTargetDependency */,
 			);
 			name = GymTracker;
 			productName = GymTracker;
 			productReference = 13B07F961A680F5B00A75B9A /* GymTracker.app */;
 			productType = "com.apple.product-type.application";
+		};
+		30E265F835494CBDA642BBBE /* "WorkoutWidget" */ = {
+			isa = PBXNativeTarget;
+			name = "WorkoutWidget";
+			productName = "WorkoutWidget";
+			productReference = A3BC349C63674A08A9E1B082;
+			productType = "com.apple.product-type.app-extension";
+			buildConfigurationList = CAAE454BD2344305907E66BF;
+			buildPhases = (
+				28844DD80DCE4BF5A27ABA17 /* Sources */,
+				9B5021A6AA774B7D9BB454C4 /* Frameworks */,
+				60286C6A58E14EFB97DA7417 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
 		};
 /* End PBXNativeTarget section */
 
@@ -151,6 +203,7 @@
 			projectRoot = "";
 			targets = (
 				13B07F861A680F5B00A75B9A /* GymTracker */,
+				30E265F835494CBDA642BBBE /* "WorkoutWidget" */,
 			);
 		};
 /* End PBXProject section */
@@ -162,6 +215,13 @@
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		60286C6A58E14EFB97DA7417 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -249,6 +309,18 @@
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */,
+				46F982D68ADC4914A779BAB1 /* WorkoutTimer.swift in Sources */,
+				2540FD2326194F1EA307E5A1 /* WorkoutTimerBridge.m in Sources */,
+				2EBDD651A03C456A9566F1DB /* WorkoutAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		28844DD80DCE4BF5A27ABA17 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				92EF31B7271A4CA5AB83548F /* WorkoutWidget.swift in Sources */,
+				356EF9A84B234A7CB7EF6FC4 /* WorkoutAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -452,6 +524,50 @@
 			};
 			name = Release;
 		};
+		360B5AD7972049C78C2258E8 /* Debug */ = {
+			name = Debug;
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				INFOPLIST_FILE = WorkoutWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_NAME = "WorkoutWidget";
+				SKIP_INSTALL = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "org.reactjs.native.example.GymTracker.WorkoutWidget";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = GymTracker;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_VERSION = 5.0;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+			};
+		};
+		454078221B4340A39A3E0DB5 /* Release */ = {
+			name = Release;
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = WorkoutWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_NAME = "WorkoutWidget";
+				SKIP_INSTALL = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "org.reactjs.native.example.GymTracker.WorkoutWidget";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = GymTracker;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_VERSION = 5.0;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+			};
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -473,7 +589,48 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		CAAE454BD2344305907E66BF /* Build configuration list for PBXNativeTarget "WorkoutWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				360B5AD7972049C78C2258E8 /* Debug */,
+				454078221B4340A39A3E0DB5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
+
+/* Begin PBXContainerItemProxy section */
+		FB466903C4E34C2B963F65E4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 30E265F835494CBDA642BBBE;
+			remoteInfo = "WorkoutWidget";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		A5C0B74BEB33459EB6A1CC18 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 30E265F835494CBDA642BBBE /* "WorkoutWidget" */;
+			targetProxy = FB466903C4E34C2B963F65E4 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		E4F3B52742BB44519AE5BB13 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6029D5E0CB61490BBE42C4DA /* WorkoutWidget.appex in Embed App Extensions */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			name = "Embed App Extensions";
+			dstPath = "";
+			dstSubfolderSpec = 13;
+		};
+/* End PBXCopyFilesBuildPhase section */
 	};
 	rootObject = 83CBB9F71A601CBA00E9B192 /* Project object */;
 }

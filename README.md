@@ -1,5 +1,16 @@
 This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
 
+## Workout timer
+
+Start a workout and allow notifications. The lock screen shows elapsed workout time, then counts down rest after each set. Adjusting the timer moves the alert. Skipping rest, undoing the set or ending the workout cancels it. The alert uses the phone’s notification tone and respects sound and focus settings.
+
+In the app, brief messages celebrate logged sets, new weight records and saved workouts. A green banner appears when rest ends. **Settings → Rest alerts → Workout vibration** controls the buzz when logging a set and finishing rest. It defaults to on and is saved on the device. Changing it leaves the tone and visual feedback enabled. System notification haptics, including those on a locked iPhone, follow the phone’s notification settings.
+
+- **Android** — For precise timing while locked, go to **Settings → Rest alerts → Alarms & reminders** and allow access. Android can delay the alert without this access.
+- **iPhone** — The lock-screen timer requires iOS 16.2 or later with Live Activities enabled. Earlier versions still support the rest alert. When configuring signing in Xcode, use the same team for GymTracker and WorkoutWidget and keep the widget bundle ID prefixed with the app’s bundle ID.
+
+Rebuild the native app to pick up timer changes.
+
 ## History
 
 - **Workouts** shows weekly totals, personal records and session details. **Calendar** marks training days; select a date to see its workouts.

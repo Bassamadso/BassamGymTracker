@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, NativeModules, Vibration } from 'react-native';
 import Renderer, { act } from 'react-test-renderer';
 import App from '../App';
 import { MuscleMap } from '../src/components/MuscleMap';
@@ -72,10 +72,10 @@ test('weekly totals include empty weeks and split sessions at local Monday midni
 
 describe('training flow', () => {
   let ui: Renderer.ReactTestRenderer;
-  const start = async (history: Workout[] = []) => {
+  const start = async (history: Workout[] = [], plan = shortPlan) => {
     await AsyncStorage.setItem(
       'gymtracker:v1',
-      JSON.stringify({ routines: shortPlan, history }),
+      JSON.stringify({ routines: plan, history }),
     );
     await act(async () => {
       ui = Renderer.create(<App />);
@@ -374,7 +374,114 @@ describe('training flow', () => {
     expect(page()).toContain('Save');
   });
 
+  test('lock-screen timers follow rest adjustments, skip, undo and save', async () => {
+    const sync = NativeModules.WorkoutTimer.sync as jest.Mock;
+    const dates = () => sync.mock.calls.at(-1)?.slice(0, 2);
+    const now = Date.now();
+    jest.spyOn(Date, 'now').mockReturnValue(now);
+    await start();
+    expect(dates()).toEqual([0, 0]);
+    await press('START PUSH');
+    expect(dates()).toEqual([now, 0]);
+    expect(sync.mock.calls.at(-1)?.[2]).toBe('Let’s get moving!');
+    await press('Increase weight by 2.5 kg');
+    await press('Log set 1');
+    expect(sync).toHaveBeenLastCalledWith(
+      now,
+      now + 90000,
+      'Every rep counts!',
+      'Nice set! Rest up',
+      'Rest’s over. You’ve got this!',
+    );
+    await press('Add 15 seconds');
+    expect(dates()).toEqual([now, now + 105000]);
+    await press('Subtract 15 seconds');
+    expect(dates()).toEqual([now, now + 90000]);
+    await press('Undo');
+    expect(dates()).toEqual([now, 0]);
+    await press('Log set 1');
+    await press('Skip');
+    expect(dates()).toEqual([now, 0]);
+    await press('Finish');
+    await press('Save workout');
+    expect(dates()).toEqual([0, 0]);
+    expect(page()).toContain('You did it! Workout saved.');
+  });
+
+  test('encouragement follows the remaining sets, including after undo', async () => {
+    const sync = NativeModules.WorkoutTimer.sync as jest.Mock;
+    const messages = () => sync.mock.calls.at(-1)?.slice(2);
+    await start([], [{ ...shortPlan[0], exercises: [{ ...bench, sets: 2 }] }]);
+    await press('START PUSH');
+    await press('Increase weight by 2.5 kg');
+    await press('Log set 1');
+    expect(messages()).toEqual([
+      'One set to go!',
+      'Nice set! Rest up',
+      'Rest’s over. Let’s finish strong!',
+    ]);
+    await press('Skip');
+    await press('Log set 2');
+    expect(messages()).toEqual([
+      'Great work! All sets done',
+      'Rest up. You earned it!',
+      'Rest’s over. Great work today!',
+    ]);
+    await press('Undo');
+    expect(messages()?.[0]).toBe('One set to go!');
+  });
+
+  test('a heavier set celebrates a personal best only once at that weight', async () => {
+    await start([session(Date.now() - 86400000)], [shortPlan[0]]);
+    await press('START PUSH');
+    await enter('Set 1 weight in kilograms', '65');
+    await press('Log set 1');
+    expect(page()).toContain('New personal best!');
+    await press('Skip');
+    expect(page()).not.toContain('New personal best!');
+    expect(page()).not.toContain('Ready for your next set?');
+    await enter('Set 2 weight in kilograms', '65');
+    await press('Log set 2');
+    expect(page()).not.toContain('New personal best!');
+    expect(page()).toContain('Another set down. Nice work!');
+  });
+
+  test('turning off vibration keeps the visual prompts and timer active', async () => {
+    const buzz = jest.spyOn(Vibration, 'vibrate').mockClear();
+    await start();
+    await press('Settings');
+    const toggle = () =>
+      ui.root.findByProps({ accessibilityLabel: 'Workout vibration' });
+    expect(toggle().props.value).toBe(true);
+    await act(async () => toggle().props.onValueChange(false));
+    expect(toggle().props.value).toBe(false);
+    await press('Start');
+    await press('START PUSH');
+    await press('Increase weight by 2.5 kg');
+    jest.useFakeTimers();
+    try {
+      await press('Log set 1');
+      expect(page()).toContain('Great set! Keep it up!');
+      await act(async () => {
+        jest.advanceTimersByTime(4000);
+      });
+      expect(page()).toContain('Catch your breath. You earned it.');
+      await act(async () => {
+        jest.advanceTimersByTime(86000);
+      });
+      expect(page()).toContain('Ready for your next set?');
+      expect(buzz).not.toHaveBeenCalled();
+      await act(async () => {
+        jest.advanceTimersByTime(4000);
+      });
+      expect(page()).not.toContain('Ready for your next set?');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('logging unlocks automatically when rest ends', async () => {
+    const buzz = jest.spyOn(Vibration, 'vibrate').mockClear();
     await start();
     await press('START PUSH');
     await press('Increase weight by 2.5 kg');
@@ -388,6 +495,14 @@ describe('training flow', () => {
         jest.advanceTimersByTime(90000);
       });
       expect(disabled()).toBe(false);
+      expect(buzz.mock.calls).toEqual([[15], [[0, 250, 120, 250]]]);
+      expect(NativeModules.WorkoutTimer.sync).toHaveBeenLastCalledWith(
+        expect.any(Number),
+        0,
+        'Every rep counts!',
+        'Nice set! Rest up',
+        'Rest’s over. You’ve got this!',
+      );
     } finally {
       jest.useRealTimers();
     }
@@ -417,6 +532,13 @@ describe('training flow', () => {
     await press('ابدأ Push');
     await enter('وزن المجموعة 1 بالكيلوجرام', '٦٠');
     await press('سجّل المجموعة 1');
+    expect(NativeModules.WorkoutTimer.sync).toHaveBeenLastCalledWith(
+      expect.any(Number),
+      expect.any(Number),
+      'كل تكرار يقرّبك من هدفك!',
+      'أحسنت! خذ وقتك للراحة',
+      'انتهت الراحة. أنت قدّها!',
+    );
     await press('إنهاء');
     expect(page()).toContain('ملخص التمرين');
     expect(page()).toContain('العضلات التي درّبتها');

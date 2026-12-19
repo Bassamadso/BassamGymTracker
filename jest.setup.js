@@ -24,3 +24,5 @@ jest.mock('react-native-html-to-pdf', () => ({
 }));
 jest.mock('react-native-pdf', () => 'Pdf');
 jest.mock('react-native-share', () => ({ open: jest.fn() }));
+
+require('react-native').NativeModules.WorkoutTimer = { sync: jest.fn() };

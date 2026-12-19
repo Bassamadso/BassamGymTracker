@@ -19,13 +19,23 @@ import { ReorderList } from '../components/ReorderList';
 import { Text } from '../components/Text';
 import { Button, Card } from '../components/ui';
 import { useI18n } from '../i18n';
-import { useStore } from '../store';
+import { bestWeightFor, useStore } from '../store';
 import { colors, spacing, type } from '../theme';
 import { WorkoutExercise, WorkoutSet } from '../types';
-import { completedSets, formatTimer, totalSets, workoutVolume } from '../utils';
+import {
+  completedSets,
+  formatTimer,
+  topWeight,
+  totalSets,
+  workoutVolume,
+} from '../utils';
 import { WorkoutSummaryScreen } from './WorkoutSummaryScreen';
 
-export function WorkoutScreen() {
+export function WorkoutScreen({
+  onFeedback,
+}: {
+  onFeedback: (event: 'logged' | 'record' | 'saved') => void;
+}) {
   const { state, dispatch, exerciseById } = useStore();
   const { t, exerciseName, primaryTarget, formatKg, ltr } = useI18n();
   const active = state.active!;
@@ -68,7 +78,17 @@ export function WorkoutScreen() {
     toTop();
   };
   const log = (set: WorkoutSet) => {
-    Vibration.vibrate(15);
+    if (state.vibration) Vibration.vibrate(15);
+    const best = bestWeightFor(state.history, current.exerciseId);
+    const record =
+      best > 0 &&
+      Number(set.weight) > best &&
+      exercises.every(
+        e =>
+          e.exerciseId !== current.exerciseId ||
+          Number(set.weight) > topWeight(e.sets.filter(s => s.done)),
+      );
+    onFeedback(record ? 'record' : 'logged');
     dispatch({ type: 'logSet', workoutExerciseId: current.id, setId: set.id });
     setLastLogged(set.id);
     const more = current.sets.some(s => s.id !== set.id && !s.done);
@@ -340,9 +360,10 @@ export function WorkoutScreen() {
           workout={active}
           finishedAt={reviewAt}
           onClose={() => setReviewAt(undefined)}
-          onSave={() =>
-            dispatch({ type: 'finishWorkout', finishedAt: reviewAt })
-          }
+          onSave={() => {
+            dispatch({ type: 'finishWorkout', finishedAt: reviewAt });
+            onFeedback('saved');
+          }}
         />
       ) : null}
     </KeyboardAvoidingView>
