@@ -325,6 +325,13 @@ export const en = {
   'timer.lastReady': 'Rest’s over. Let’s finish strong!',
   'timer.finalDone': 'Rest’s over. Great work today!',
   'timer.alerts': 'Rest alerts',
+  'timer.floating': 'Floating workout timer',
+  'timer.floatingHint': 'Show sets and time when you switch apps.',
+  'timer.miniHint':
+    'Tap the timer to return to your workout. Drag it to the circle at the bottom and release when it turns red to close it. The timer fades after 4 seconds.',
+  'timer.miniPermission':
+    'To tap the timer to return or drag it to close, select GymTracker and allow display over other apps.',
+  'timer.miniEnable': 'Set up mini timer',
   'timer.vibration': 'Workout vibration',
   'timer.vibrationHint': 'Vibrate when you log a set and when rest ends.',
   'feedback.logged': 'Great set! Keep it up!',

@@ -29,9 +29,16 @@ struct WorkoutWidget: Widget {
       HStack(spacing: 12) {
         Image(systemName: icon(context))
           .foregroundStyle(lime)
-        Text(label(context))
-          .foregroundStyle(.white)
-          .layoutPriority(1)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(label(context))
+          if let sets = context.state.sets {
+            Text("\(sets.count) \(sets.label)")
+              .font(.subheadline.monospacedDigit())
+              .foregroundStyle(lime)
+          }
+        }
+        .foregroundStyle(.white)
+        .layoutPriority(1)
         WorkoutClock(context: context)
           .font(.title2.bold())
           .foregroundStyle(lime)
@@ -48,8 +55,22 @@ struct WorkoutWidget: Widget {
         DynamicIslandExpandedRegion(.trailing) {
           WorkoutClock(context: context).foregroundStyle(lime)
         }
+        DynamicIslandExpandedRegion(.bottom) {
+          if let sets = context.state.sets {
+            HStack {
+              Text("\(sets.count) \(sets.label)").font(.caption.monospacedDigit())
+              ProgressView(value: Double(sets.logged), total: Double(sets.total))
+                .tint(lime)
+            }
+          }
+        }
       } compactLeading: {
-        Image(systemName: icon(context)).foregroundStyle(lime)
+        HStack(spacing: 3) {
+          Image(systemName: icon(context)).foregroundStyle(lime)
+          if let sets = context.state.sets {
+            Text(sets.count).font(.caption.bold().monospacedDigit())
+          }
+        }
       } compactTrailing: {
         WorkoutClock(context: context).frame(width: 62).foregroundStyle(lime)
       } minimal: {

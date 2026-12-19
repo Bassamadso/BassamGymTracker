@@ -313,6 +313,8 @@ async function readAll(db: SqlDb): Promise<Partial<Persisted>> {
   for (const r of (await db.execute('SELECT key, value FROM meta')).rows) {
     meta.set(text(r.key), parseJson(r.value));
   }
+  const floatingTimer = meta.get('floatingTimer');
+  if (typeof floatingTimer === 'boolean') out.floatingTimer = floatingTimer;
   const vibration = meta.get('vibration');
   if (typeof vibration === 'boolean') out.vibration = vibration;
   const restSeconds = meta.get('restSeconds');
@@ -534,6 +536,9 @@ export async function createDataStore(db: SqlDb): Promise<DataStore> {
 
     async save(prev, next) {
       await db.transaction(async tx => {
+        if (next.floatingTimer !== prev.floatingTimer) {
+          await setMeta(tx, 'floatingTimer', next.floatingTimer);
+        }
         if (next.vibration !== prev.vibration) {
           await setMeta(tx, 'vibration', next.vibration);
         }

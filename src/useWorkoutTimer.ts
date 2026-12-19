@@ -16,7 +16,18 @@ interface WorkoutTimer {
     workout: string,
     rest: string,
     done: string,
+    progress: {
+      logged: number;
+      total: number;
+      setsLabel: string;
+      workoutLabel: string;
+      restLabel: string;
+      floating: boolean;
+    },
   ): void;
+  supportsPictureInPicture?: boolean;
+  canDrawOverlays?(): Promise<boolean>;
+  openOverlaySettings?(): void;
   setVibration?(enabled: boolean): void;
   openAlarmSettings(): void;
 }
@@ -28,13 +39,14 @@ export const workoutTimer: WorkoutTimer | undefined =
 // running even when React Native is suspended behind the lock screen.
 export function useWorkoutTimer() {
   const {
-    state: { active, rest, vibration },
+    state: { active, rest, vibration, floatingTimer },
   } = useStore();
   const { t } = useI18n();
   const start = active?.startedAt ?? 0;
   const end = rest?.endsAt ?? 0;
   const logged = active ? completedSets(active) : 0;
-  const left = active ? totalSets(active) - logged : 0;
+  const total = active ? totalSets(active) : 0;
+  const left = total - logged;
   const finished = logged > 0 && left === 0;
   const lastSet = logged > 0 && left === 1;
   const workout = !logged
@@ -66,7 +78,14 @@ export function useWorkoutTimer() {
       const deadline =
         end > now ? end : end && previous.current > now ? now : 0;
       previous.current = deadline;
-      timer.sync(start, deadline, workout, resting, alert);
+      timer.sync(start, deadline, workout, resting, alert, {
+        logged,
+        total,
+        setsLabel: t('home.sets'),
+        workoutLabel: t('summary.unnamed'),
+        restLabel: t('rest.label'),
+        floating: floatingTimer && !!start,
+      });
     };
     sync();
     if (!start && !end) return;
@@ -92,7 +111,7 @@ export function useWorkoutTimer() {
       current = false;
       subscription.remove();
     };
-  }, [start, end, workout, resting, alert]);
+  }, [start, end, workout, resting, alert, logged, total, floatingTimer, t]);
 
   return { logged, finished, lastSet, alert };
 }

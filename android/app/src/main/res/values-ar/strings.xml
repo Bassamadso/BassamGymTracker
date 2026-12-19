@@ -1,4 +1,5 @@
 <resources>
     <string name="workout_timer">مؤقّت التمرين</string>
     <string name="rest_alerts">تنبيهات الراحة</string>
+    <string name="close_timer">إغلاق المؤقّت العائم</string>
 </resources>

@@ -12,6 +12,7 @@ const empty: Persisted = {
   history: [],
   active: null,
   restSeconds: 90,
+  floatingTimer: true,
   vibration: true,
   unit: 'kg',
   favorites: [],
@@ -99,6 +100,7 @@ test('saves and reloads everything, newest workout first', async () => {
       ],
     },
     restSeconds: 120,
+    floatingTimer: false,
     vibration: false,
     unit: 'lb',
     favorites: ['default-0'],
@@ -132,6 +134,7 @@ test('saves and reloads everything, newest workout first', async () => {
   expect(loaded.active).toEqual(next.active);
   expect(loaded.rest).toEqual(next.rest);
   expect(loaded.restSeconds).toBe(120);
+  expect(loaded.floatingTimer).toBe(false);
   expect(loaded.vibration).toBe(false);
   expect(loaded.unit).toBe('lb');
   expect(loaded.favorites).toEqual(['default-0']);

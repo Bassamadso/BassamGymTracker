@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React from 'react';
-import { Alert, NativeModules, Vibration } from 'react-native';
+import { Alert, Linking, NativeModules, Vibration } from 'react-native';
 import Renderer, { act } from 'react-test-renderer';
 import App from '../App';
 import { MuscleMap } from '../src/components/MuscleMap';
@@ -392,6 +392,7 @@ describe('training flow', () => {
       'Every rep counts!',
       'Nice set! Rest up',
       'Rest’s over. You’ve got this!',
+      expect.objectContaining({ logged: 1, floating: true }),
     );
     await press('Add 15 seconds');
     expect(dates()).toEqual([now, now + 105000]);
@@ -406,11 +407,74 @@ describe('training flow', () => {
     await press('Save workout');
     expect(dates()).toEqual([0, 0]);
     expect(page()).toContain('You did it! Workout saved.');
+    expect(sync.mock.calls.at(-1)?.[5].floating).toBe(false);
+  });
+
+  test('mini timer setup opens Android settings only on request', async () => {
+    const open = NativeModules.WorkoutTimer.openOverlaySettings as jest.Mock;
+    open.mockClear();
+    await start();
+    await press('Settings');
+    expect(open).not.toHaveBeenCalled();
+    await press('Set up mini timer');
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  test('mini timer gestures replace setup once overlay access is granted', async () => {
+    NativeModules.WorkoutTimer.canDrawOverlays.mockResolvedValueOnce(true);
+    await start();
+    await press('Settings');
+    expect(page()).toContain('Tap the timer to return to your workout');
+    expect(page()).toContain('release when it turns red');
+    expect(page()).not.toContain('Set up mini timer');
+  });
+
+  test('a mini timer tap returns to the active workout from another tab', async () => {
+    const listen = jest.mocked(Linking.addEventListener);
+    listen.mockClear();
+    await start();
+    await press('START PUSH');
+    await press('Settings');
+    expect(page()).toContain('Resume workout');
+    const [event, onUrl] = listen.mock.calls[0];
+    expect(event).toBe('url');
+    await act(async () => {
+      onUrl({ url: 'gymtracker://workout' });
+    });
+    expect(page()).not.toContain('Resume workout');
+    expect(page()).toContain('Log set 1');
+  });
+
+  test('floating progress tracks set edits and can be disabled without losing rest', async () => {
+    const sync = NativeModules.WorkoutTimer.sync as jest.Mock;
+    const progress = () => sync.mock.calls.at(-1)?.[5];
+    await start([], [{ ...shortPlan[0], exercises: [{ ...bench, sets: 2 }] }]);
+    expect(progress().floating).toBe(false);
+    await press('START PUSH');
+    expect(progress()).toMatchObject({ logged: 0, total: 2, floating: true });
+    await press('Increase weight by 2.5 kg');
+    await press('Log set 1');
+    expect(progress()).toMatchObject({ logged: 1, total: 2 });
+    const deadline = sync.mock.calls.at(-1)?.[1];
+    await press('Settings');
+    const toggle = () =>
+      ui.root.findByProps({ accessibilityLabel: 'Floating workout timer' });
+    expect(toggle().props.value).toBe(true);
+    await act(async () => toggle().props.onValueChange(false));
+    expect(page()).not.toContain('Set up mini timer');
+    expect(progress().floating).toBe(false);
+    expect(sync.mock.calls.at(-1)?.[1]).toBe(deadline);
+    await act(async () => toggle().props.onValueChange(true));
+    await press('Start');
+    await press('Undo');
+    expect(progress()).toMatchObject({ logged: 0, total: 2, floating: true });
+    await press('Add set');
+    expect(progress()).toMatchObject({ logged: 0, total: 3 });
   });
 
   test('encouragement follows the remaining sets, including after undo', async () => {
     const sync = NativeModules.WorkoutTimer.sync as jest.Mock;
-    const messages = () => sync.mock.calls.at(-1)?.slice(2);
+    const messages = () => sync.mock.calls.at(-1)?.slice(2, 5);
     await start([], [{ ...shortPlan[0], exercises: [{ ...bench, sets: 2 }] }]);
     await press('START PUSH');
     await press('Increase weight by 2.5 kg');
@@ -502,6 +566,7 @@ describe('training flow', () => {
         'Every rep counts!',
         'Nice set! Rest up',
         'Rest’s over. You’ve got this!',
+        expect.objectContaining({ logged: 1, floating: true }),
       );
     } finally {
       jest.useRealTimers();
@@ -538,6 +603,11 @@ describe('training flow', () => {
       'كل تكرار يقرّبك من هدفك!',
       'أحسنت! خذ وقتك للراحة',
       'انتهت الراحة. أنت قدّها!',
+      expect.objectContaining({
+        setsLabel: 'المجموعات',
+        restLabel: 'راحة',
+        workoutLabel: 'تمرين',
+      }),
     );
     await press('إنهاء');
     expect(page()).toContain('ملخص التمرين');

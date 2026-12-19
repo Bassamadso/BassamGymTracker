@@ -12,8 +12,11 @@ final class WorkoutTimer: NSObject {
 
   @objc static func requiresMainQueueSetup() -> Bool { false }
 
-  @objc(sync:end:workout:rest:done:)
-  func sync(_ start: Double, end: Double, workout: String, rest: String, done: String) {
+  @objc(sync:end:workout:rest:done:progress:)
+  func sync(
+    _ start: Double, end: Double, workout: String, rest: String, done: String,
+    progress: NSDictionary
+  ) {
     DispatchQueue.main.async {
       let started = start > 0 ? Date(timeIntervalSince1970: start / 1000) : nil
       let deadline = end > 0 ? Date(timeIntervalSince1970: end / 1000) : nil
@@ -23,11 +26,19 @@ final class WorkoutTimer: NSObject {
       }
       self.scheduleAlert(deadline, done: done, stopped: started == nil && deadline == nil)
       if #available(iOS 16.2, *) {
+        let total = progress["total"] as? Int ?? 0
+        let sets = total > 0 ? WorkoutAttributes.Sets(
+          logged: progress["logged"] as? Int ?? 0,
+          total: total,
+          label: progress["setsLabel"] as? String ?? ""
+        ) : nil
+        let state = WorkoutAttributes.ContentState(
+          restEnd: deadline, workout: workout, rest: rest, sets: sets)
         // Serialize ActivityKit writes so a quick skip or discard always wins.
         let previous = self.activityUpdate
         self.activityUpdate = Task { @MainActor in
           await previous?.value
-          await self.updateActivity(started, end: deadline, workout: workout, rest: rest)
+          await self.updateActivity(started, state: state)
         }
       }
     }
@@ -59,7 +70,7 @@ final class WorkoutTimer: NSObject {
 
   @available(iOS 16.2, *)
   @MainActor
-  private func updateActivity(_ start: Date?, end: Date?, workout: String, rest: String) async {
+  private func updateActivity(_ start: Date?, state: WorkoutAttributes.ContentState) async {
     typealias Session = Activity<WorkoutAttributes>
     var current: Session?
     for activity in Session.activities {
@@ -70,8 +81,7 @@ final class WorkoutTimer: NSObject {
       }
     }
     guard let start, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-    let state = WorkoutAttributes.ContentState(restEnd: end, workout: workout, rest: rest)
-    let content = ActivityContent(state: state, staleDate: end)
+    let content = ActivityContent(state: state, staleDate: state.restEnd)
     if let current {
       await current.update(content)
     } else {

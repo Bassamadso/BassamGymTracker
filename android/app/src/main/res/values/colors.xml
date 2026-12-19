@@ -1,4 +1,10 @@
 <resources>
     <color name="brand_bg">#0A0A0B</color>
     <color name="brand_lime">#C6FF3D</color>
+    <color name="timer_card">#17181B</color>
+    <color name="timer_rest">#24262B</color>
+    <color name="timer_border">#303238</color>
+    <color name="timer_text">#F5F5F7</color>
+    <color name="timer_muted">#A5A7B0</color>
+    <color name="timer_dismiss">#FF5A5F</color>
 </resources>

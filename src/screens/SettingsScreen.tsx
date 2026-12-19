@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  AppState,
   Linking,
   Platform,
   ScrollView,
@@ -58,21 +59,18 @@ export function SettingsScreen() {
         </Card>
         <Card>
           <Text style={type.section}>{t('timer.alerts')}</Text>
-          <View style={styles.vibration}>
-            <View style={styles.description}>
-              <Text style={styles.label}>{t('timer.vibration')}</Text>
-              <Text style={styles.detail}>{t('timer.vibrationHint')}</Text>
-            </View>
-            <Switch
-              accessibilityLabel={t('timer.vibration')}
-              value={state.vibration}
-              thumbColor={state.vibration ? colors.text : colors.muted}
-              trackColor={{ false: colors.border, true: colors.accent }}
-              onValueChange={enabled =>
-                dispatch({ type: 'setVibration', enabled })
-              }
-            />
-          </View>
+          {workoutTimer?.supportsPictureInPicture ||
+          (Platform.OS === 'android' &&
+            Platform.Version >= 26 &&
+            workoutTimer?.canDrawOverlays) ? (
+            <FloatingTimerSettings />
+          ) : null}
+          <TimerSwitch
+            label={t('timer.vibration')}
+            hint={t('timer.vibrationHint')}
+            value={state.vibration}
+            onChange={enabled => dispatch({ type: 'setVibration', enabled })}
+          />
           <Text style={styles.hint}>{t('timer.hint')}</Text>
           <Button
             title={t('timer.settings')}
@@ -98,9 +96,88 @@ export function SettingsScreen() {
   );
 }
 
+function FloatingTimerSettings() {
+  const { state, dispatch } = useStore();
+  const { t } = useI18n();
+  const [allowed, setAllowed] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const refresh = () => {
+      workoutTimer
+        ?.canDrawOverlays?.()
+        .then(granted => {
+          if (mounted) setAllowed(granted);
+        })
+        .catch(() => {
+          if (mounted) setAllowed(false);
+        });
+    };
+    refresh();
+    const subscription = AppState.addEventListener('change', status => {
+      if (status === 'active') refresh();
+    });
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, []);
+
+  return (
+    <>
+      <TimerSwitch
+        label={t('timer.floating')}
+        hint={t(allowed ? 'timer.miniHint' : 'timer.floatingHint')}
+        value={state.floatingTimer}
+        onChange={enabled => dispatch({ type: 'setFloatingTimer', enabled })}
+      />
+      {state.floatingTimer && !allowed && workoutTimer?.openOverlaySettings ? (
+        <View style={styles.access}>
+          <Text style={styles.detail}>{t('timer.miniPermission')}</Text>
+          <Button
+            title={t('timer.miniEnable')}
+            variant="secondary"
+            onPress={() => workoutTimer?.openOverlaySettings?.()}
+          />
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+function TimerSwitch({
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  value: boolean;
+  onChange: (enabled: boolean) => void;
+}) {
+  return (
+    <View style={styles.optionRow}>
+      <View style={styles.description}>
+        <Text style={styles.label}>{label}</Text>
+        <Text style={styles.detail}>{hint}</Text>
+      </View>
+      <Switch
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        value={value}
+        thumbColor={value ? colors.text : colors.muted}
+        trackColor={{ false: colors.border, true: colors.accent }}
+        onValueChange={onChange}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing(4) },
-  vibration: {
+  access: { gap: 10, paddingVertical: 12 },
+  optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,

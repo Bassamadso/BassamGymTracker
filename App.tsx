@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AppState,
+  Linking,
   Pressable,
   StatusBar,
   StyleSheet,
@@ -109,6 +110,14 @@ function AppContent() {
   const [feedback, setFeedback] = useState<FeedbackEvent>();
   const resting = !!state.rest;
   const training = !!state.active;
+  useEffect(() => {
+    if (!training) return;
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      if (url === 'gymtracker://workout') setTab('workout');
+    });
+    return () => subscription.remove();
+  }, [training]);
+
   useEffect(() => {
     if (!feedback) return;
     if (

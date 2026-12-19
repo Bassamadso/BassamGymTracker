@@ -5,5 +5,6 @@ RCT_EXTERN_METHOD(sync:(double)start
                   end:(double)end
                   workout:(NSString *)workout
                   rest:(NSString *)rest
-                  done:(NSString *)done)
+                  done:(NSString *)done
+                  progress:(NSDictionary *)progress)
 @end

@@ -9,6 +9,8 @@ import com.facebook.react.BaseReactPackage
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.Promise
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 
@@ -27,11 +29,34 @@ class WorkoutTimerModule(private val context: ReactApplicationContext) :
   ReactContextBaseJavaModule(context) {
   override fun getName() = NAME
 
+  override fun getConstants(): Map<String, Any> =
+    mapOf("supportsPictureInPicture" to context.supportsWorkoutPip())
+
   @ReactMethod
-  fun sync(start: Double, end: Double, workout: String, rest: String, done: String) {
+  fun sync(start: Double, end: Double, workout: String, rest: String, done: String, progress: ReadableMap) {
+    val floating = if (start > 0 && progress.getBoolean("floating")) {
+      WorkoutProgress(
+        start.toLong(), end.toLong(), progress.getInt("logged"), progress.getInt("total"),
+        progress.getString("setsLabel").orEmpty(), progress.getString("workoutLabel").orEmpty(),
+        progress.getString("restLabel").orEmpty(),
+      )
+    } else null
     context.runOnUiQueueThread {
+      (context.currentActivity as? MainActivity)?.updateWorkoutPip(floating)
       WorkoutNotifications(context.applicationContext)
         .sync(start.toLong(), end.toLong(), workout, rest, done)
+    }
+  }
+
+  @ReactMethod
+  fun canDrawOverlays(promise: Promise) {
+    promise.resolve(Settings.canDrawOverlays(context))
+  }
+
+  @ReactMethod
+  fun openOverlaySettings() {
+    context.runOnUiQueueThread {
+      (context.currentActivity as? MainActivity)?.openOverlaySettings()
     }
   }
 

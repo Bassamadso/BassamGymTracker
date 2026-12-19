@@ -9,6 +9,12 @@ In the app, brief messages celebrate logged sets, new weight records and saved w
 - **Android** — For precise timing while locked, go to **Settings → Rest alerts → Alarms & reminders** and allow access. Android can delay the alert without this access.
 - **iPhone** — The lock-screen timer requires iOS 16.2 or later with Live Activities enabled. Earlier versions still support the rest alert. When configuring signing in Xcode, use the same team for GymTracker and WorkoutWidget and keep the widget bundle ID prefixed with the app’s bundle ID.
 
+### Using another app during a workout
+
+- **Android 8 or later** — Open **Settings → Rest alerts → Set up mini timer**, select GymTracker and allow display over other apps. Switch apps during a workout to see completed sets, progress and elapsed time or the rest countdown. The mini timer fades after four seconds. Tap it to return to the workout or drag it to move it. To close it, drag it to the circle at the bottom of the screen and release when the circle turns red. The workout keeps running. The timer reappears the next time you leave GymTracker during a workout.
+  Without overlay access, supported phones use Android’s picture-in-picture window when you go Home. Turn off both modes with **Settings → Rest alerts → Floating workout timer**.
+- **iPhone** — With Live Activities enabled on models with Dynamic Island, the compact view shows completed sets and the current timer. Touch and hold it for the expanded progress bar. The Lock Screen also shows the set count.
+
 Rebuild the native app to pick up timer changes.
 
 ## History
